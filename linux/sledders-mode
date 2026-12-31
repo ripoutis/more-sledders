@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APPID=2486740
+GAME="${SLEDDERS_DIR:-$HOME/.local/share/Steam/steamapps/common/Sledders}"
+CFG="$GAME/doorstop_config.ini"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/sledders-mode"
+LOG="$GAME/MoreSledders/Logs/latest.log"
+
+message() {
+    printf 'Sledders: %s\n' "$*"
+    command -v notify-send >/dev/null 2>&1 && notify-send -i steam_icon_$APPID 'Sledders' "$*" >/dev/null 2>&1 || true
+}
+
+game_pids() {
+    pgrep -f 'Sledders\.exe' | while read -r pid; do
+        [[ "$(cat /proc/$pid/comm 2>/dev/null)" =~ ^(Sledders\.exe|Sledders)$ ]] && echo "$pid"
+    done || true
+}
+
+running_mode() {
+    [[ -r "$STATE" ]] && head -n 1 "$STATE" || echo unknown
+}
+
+set_loader() {
+    local enabled=$1
+    [[ -f "$CFG" ]] || { message "Doorstop config missing in $GAME"; exit 1; }
+    [[ -f "$GAME/MoreSledders/MoreSledders.dll" ]] || { message "More Sledders is not installed. Run linux/install.sh from the repo"; exit 1; }
+    sed -i -E 's#^target_assembly *=.*#target_assembly=MoreSledders\\MoreSledders.dll#' "$CFG"
+    sed -i -E "0,/^enabled *=.*/s##enabled = $enabled#" "$CFG"
+}
+
+stop_game() {
+    local pids
+    pids=$(game_pids)
+    [[ -n "$pids" ]] || return 0
+    message 'Closing Sledders to switch mode...'
+    kill -TERM $pids 2>/dev/null || true
+    for _ in $(seq 1 100); do
+        [[ -z "$(game_pids)" ]] && { sleep 2; return 0; }
+        sleep 0.1
+    done
+    kill -KILL $(game_pids) 2>/dev/null || true
+    sleep 3
+}
+
+launch() {
+    local mode=$1
+    if [[ -n "$(game_pids)" ]]; then
+        if [[ "$(running_mode)" == "$mode" ]]; then
+            message "Already running in $mode mode."
+            exit 0
+        fi
+        stop_game
+    fi
+    if [[ "$mode" == modded ]]; then set_loader true; else set_loader false; fi
+    mkdir -p "$(dirname "$STATE")"
+    echo "$mode" > "$STATE"
+    steam -applaunch $APPID >/dev/null 2>&1 &
+    disown || true
+    if [[ "$mode" == modded ]]; then
+        local start
+        start=$(date +%s)
+        for _ in $(seq 1 240); do
+            if [[ -f "$LOG" ]] && [[ $(stat -c %Y "$LOG") -ge $start ]] && grep -q 'Ready\.' "$LOG"; then
+                message 'More Sledders loaded. Press Insert in game.'
+                exit 0
+            fi
+            if [[ -f "$LOG" ]] && [[ $(stat -c %Y "$LOG") -ge $start ]] && grep -q 'Startup failed' "$LOG"; then
+                message "More Sledders failed to start. See $LOG"
+                exit 1
+            fi
+            sleep 0.5
+        done
+        message "Sledders started but More Sledders did not report in. Check $LOG"
+    else
+        message 'Starting Sledders without mods.'
+    fi
+}
+
+case "${1:-}" in
+    modded) launch modded ;;
+    vanilla) launch vanilla ;;
+    status)
+        grep -E '^(enabled|target_assembly)' "$CFG"
+        echo "last launch: $(running_mode)"
+        [[ -n "$(game_pids)" ]] && echo "game: running" || echo "game: not running"
+        ;;
+    *)
+        echo "usage: sledders-mode modded|vanilla|status"
+        exit 2
+        ;;
+esac
