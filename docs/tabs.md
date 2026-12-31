@@ -26,4 +26,4 @@ What moves what:
 - Spawned props, avalanches, tags, paint, the ghost, outlines and collider boxes only exist on your screen.
 - Game speed and slow motion only change your game. They stack.
 
-Many of these have problems. The [fix list](fix-list.md) has what was tested and what was not.
+Many of these have problems, see the [issues](fix-list.md).
