@@ -74,7 +74,7 @@ case "${1:-}" in
     if cmp -s "$list" "$list.new"; then echo "$id is already blocked for that."; exit; fi
     echo "Block $(name "$id"), $id: $why"
     publish
-    echo "Blocked. Someone who is playing right now notices within 15 minutes, everyone else the next time they start Sledders."
+    echo "Blocked. Someone who is playing right now notices within about 7 minutes, everyone else the next time they start Sledders."
     ;;
   remove)
     [ $# = 2 ] || usage

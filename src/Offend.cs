@@ -86,7 +86,7 @@ namespace MoreSledders
                     request.timeout = 20;
                     yield return request.SendWebRequest();
                     var reached = request.result == UnityWebRequest.Result.Success;
-                    next = Time.realtimeSinceStartup + (reached ? 600f : 60f);
+                    next = Time.realtimeSinceStartup + (reached ? 120f : 60f);
                     if (reached) Read(request.downloadHandler.text);
                     else Unreached("GitHub did not answer: " + request.error, "It has to look at the block list on GitHub once a week, and GitHub did not answer. Check your internet connection.");
                 }

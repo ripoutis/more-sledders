@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1, 31 December 2026
+
+- The mod looks at the block list every 2 minutes instead of every 10
+
 ## 2.2.0, 31 December 2026
 
 - The mod updates itself. New versions download when the game starts and are there the next time you start it

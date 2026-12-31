@@ -46,7 +46,7 @@ BepInEx is not supported. The command stops without changing anything when it fi
 
 ### Blocked accounts
 
-I can block a Steam account from the mod. When the game starts, and every ten minutes while it runs, the mod downloads [blocked.txt](blocked.txt) and looks for your Steam ID in it on your own computer. If you are on it, or the account your copy of the game is shared from is, you get a message with the reason and a button that removes the mod. Sledders itself keeps working. Without internet the mod still starts for a week after its last look at the list.
+I can block a Steam account from the mod. When the game starts, and every two minutes while it runs, the mod downloads [blocked.txt](blocked.txt) and looks for your Steam ID in it on your own computer. If you are on it, or the account your copy of the game is shared from is, you get a message with the reason and a button that removes the mod. Sledders itself keeps working. Without internet the mod still starts for a week after its last look at the list.
 
 ### By hand
 
