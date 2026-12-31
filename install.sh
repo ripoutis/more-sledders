@@ -187,14 +187,17 @@ install() {
 }
 
 remove() {
-  [ -n "$(installed)" ] || [ -f "$starter" ] || stop "More Sledders is not installed in $(short "$game")."
+  [ -n "$(installed)" ] || [ -f "$starter" ] || [ -f "$command" ] || stop "More Sledders is not installed in $(short "$game")."
   closed
-  if [ "$(loader)" = ours ]; then
-    rm -f "$game/winhttp.dll" "$cfg"
-    override "" || true
-  fi
+  case "$(loader)" in
+    ours)
+      rm -f "$game/winhttp.dll" "$cfg"
+      override "" || true
+      ;;
+    none) override "" || true ;;
+  esac
   rm -f "$starter" "$command" "$shortcuts/sledders-modded.desktop" "$shortcuts/sledders-vanilla.desktop"
-  rm -rf "$mod"/{core,licences,ExampleMod,Logs} "$mod"/{MoreSledders.dll,MoreSledders.pdb,version.txt,CHANGELOG.md}
+  rm -rf "$mod"/{core,licences,ExampleMod,Logs} "$mod"/{MoreSledders.dll,MoreSledders.pdb,version.txt,CHANGELOG.md} "$mod"/*.old
   rmdir "$mod/Mods" "$mod" 2>/dev/null || true
   echo "More Sledders is gone."
   [ ! -d "$mod" ] || echo "Your settings, photos and other mods are still in $(short "$mod"). Delete that folder if you don't want them."

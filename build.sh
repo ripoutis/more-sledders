@@ -14,7 +14,7 @@ export WINEDEBUG=-all
 [ -z "$melon" ] || [ -f "$melon" ] || { echo "MELONLOADER should point at MelonLoader.dll, and $melon does not exist."; exit 1; }
 mkdir -p "$dist/MoreSledders/core" "$dist/MoreSledders/Mods" "$dist/MoreSledders/licences" "$dist/Doorstop" "$WINEPREFIX"
 
-references=(mscorlib netstandard System System.Core System.IO.Compression Newtonsoft.Json
+references=(mscorlib netstandard System System.Core System.IO.Compression Newtonsoft.Json Facepunch.Steamworks.Win64
   UnityEngine UnityEngine.CoreModule UnityEngine.IMGUIModule UnityEngine.UIModule UnityEngine.UIElementsModule UnityEngine.AudioModule
   UnityEngine.PhysicsModule UnityEngine.ParticleSystemModule UnityEngine.TerrainModule UnityEngine.TerrainPhysicsModule
   UnityEngine.TextRenderingModule UnityEngine.InputModule UnityEngine.UnityWebRequestModule Unity.InputSystem Unity.Addressables Unity.ResourceManager

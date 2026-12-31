@@ -26,7 +26,9 @@ The command finds the game in your Steam libraries, puts the mod in its folder a
 
 ### Update or remove
 
-The game tells you when there is a new version. Open the menu, press U and restart Sledders. What changed is under What's new in Settings and in the [changelog](CHANGELOG.md). To find out, the mod asks GitHub once every time the game starts. You can turn that off in Settings.
+The mod updates itself. When the game starts it asks GitHub for a newer version, downloads it and tells you. You have it the next time you start Sledders. What changed is under What's new in Settings and in the [changelog](CHANGELOG.md). You can turn this off in Settings and press Look for updates there instead.
+
+Versions before 2.2.0 don't do it by themselves yet. Open the menu, press U and restart Sledders once.
 
 Running the install command again also gets the newest version, and it is how you remove the mod. Your settings survive both.
 
@@ -41,6 +43,10 @@ On Windows, open `doorstop_config.ini` in the game folder and change `enabled = 
 With MelonLoader installed, the same command sets More Sledders up as a MelonLoader mod and leaves MelonLoader alone. Tested with MelonLoader 0.7.5 under Proton. The two app menu entries are not made then.
 
 BepInEx is not supported. The command stops without changing anything when it finds BepInEx or a loader it does not know.
+
+### Blocked accounts
+
+I can block a Steam account from the mod. When the game starts, and every ten minutes while it runs, the mod downloads [blocked.txt](blocked.txt) and looks for your Steam ID in it on your own computer. If you are on it, or the account your copy of the game is shared from is, you get a message with the reason and a button that removes the mod. Sledders itself keeps working. Without internet the mod still starts for a week after its last look at the list.
 
 ### By hand
 

@@ -293,7 +293,7 @@ namespace MoreSledders
             pendingInvoke = pin;
         }
 
-        private static bool MenuDown()
+        internal static bool MenuDown()
         {
             var typed = GUIUtility.keyboardControl != 0 && TypesText(menuKey.Value);
             if (!typed && Keys.RawHeld(menuKey.Value) && !Keys.GameTyping) return true;
@@ -704,13 +704,18 @@ namespace MoreSledders
             return false;
         }
 
-        internal static void OnGUI()
+        internal static void SetLook()
         {
-            var e = Event.current;
             if (GUIUtility.hotControl == 0) shownScale = uiScale.Value;
             Draw.Scale = Mathf.Clamp(Screen.height / 1080f, 0.6f, 3f) * shownScale;
             fontName.Options = Fonts.Names();
             Fonts.Apply(fontName.Value);
+        }
+
+        internal static void OnGUI()
+        {
+            var e = Event.current;
+            SetLook();
             if (pendingInvoke != null) RunInvoke();
             if (Wheel.Drawing && !IsOpen) Wheel.OnGUI();
             HandleKeys(e);

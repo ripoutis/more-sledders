@@ -2,7 +2,7 @@ using System.IO;
 using System.Reflection;
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(MoreSledders.Melon.Starter), "More Sledders", "2.1.1", "Xyxes")]
+[assembly: MelonInfo(typeof(MoreSledders.Melon.Starter), "More Sledders", "2.2.0", "Xyxes")]
 [assembly: MelonGame("Hanki Games", "Sledders")]
 
 namespace MoreSledders.Melon

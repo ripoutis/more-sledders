@@ -68,6 +68,15 @@ namespace MoreSledders
             }
         }
 
+        internal static void Close()
+        {
+            lock (gate)
+            {
+                if (writer != null) writer.Dispose();
+                writer = null;
+            }
+        }
+
         private static void WriteLine(LogLine line)
         {
             if (writer == null) return;

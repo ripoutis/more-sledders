@@ -53,7 +53,7 @@ namespace MoreSledders
 
         internal static void Init(Prefs prefs, bool usedBefore)
         {
-            AtStart = prefs.Toggle("updates", true, "Look for updates at start", "Asks GitHub for a newer version when the game starts. Nothing is downloaded until you press Update.");
+            AtStart = prefs.Toggle("updates", true, "Update by itself", "Looks for a newer version when the game starts and downloads it. You get it the next time you start Sledders.");
             lastVersion = prefs.Hidden("version", "");
             JustUpdated = lastVersion.Value != Boot.Version && (lastVersion.Value.Length > 0 || usedBefore);
             lastVersion.Value = Boot.Version;
@@ -187,6 +187,11 @@ namespace MoreSledders
             Now = State.Offered;
             JustUpdated = false;
             Log.Info("Updates", Offer + " is out, this is " + Boot.Version);
+            if (!asked)
+            {
+                yield return Fetch(newer[0]);
+                yield break;
+            }
             Announce("More Sledders " + Offer + " is out." + (Menu.IsOpen ? "" : " Press " + Menu.OpenHint + " to get it"));
         }
 
@@ -253,7 +258,7 @@ namespace MoreSledders
             }
             Now = State.Restart;
             Log.Info("Updates", release.Name + " is in place and starts with the game next time");
-            Toasts.Show("More Sledders " + release.Name + " is ready. Restart Sledders to use it", Toasts.Kind.Good);
+            Announce("More Sledders " + release.Name + " is ready. Restart Sledders to use it");
         }
 
         private static void Percent(Release release, int value)

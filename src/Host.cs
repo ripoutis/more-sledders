@@ -45,6 +45,16 @@ namespace MoreSledders
             Run("the console", DevConsole.Init);
             Run("the menu", Menu.Init, true);
             Run("the title screen", TitleGuard.Init);
+            if (Halted()) return;
+            Run("the block list", Offend.Init);
+            if (!Offend.Stopped) Load();
+        }
+
+        internal bool Loaded { get; private set; }
+
+        internal void Load()
+        {
+            Loaded = true;
             Run("the rider", Rider.Init);
             Run("rumble", Rumble.Init);
             Run("the mod folder", ModLoader.Init, true);
@@ -55,14 +65,7 @@ namespace MoreSledders
                 foreach (var entry in ModLoader.Entries) Menu.AddModTab(entry);
                 Menu.BuildSystemPages();
             }, true);
-            if (fatal != null)
-            {
-                SceneManager.sceneLoaded -= OnSceneLoaded;
-                Application.logMessageReceivedThreaded -= OnUnityLog;
-                enabled = false;
-                Boot.Stop("starting " + fatalPart, fatal);
-                return;
-            }
+            if (Halted()) return;
             Run("the startup commands", ConCommands.Startup);
             Run("looking for updates", Updater.Begin);
             var open = Keys.Name(Menu.MenuKey);
@@ -73,6 +76,26 @@ namespace MoreSledders
             if (Prefs.Damaged.Count > 0) Toasts.Show("Some saved settings in " + string.Join(", ", Prefs.Damaged.ToArray()) + " could not be read and are back to default. The old files stay in the settings folder", Toasts.Kind.Error);
             if (broken.Count > 0) Toasts.Show("Could not start " + string.Join(", ", broken.ToArray()) + ". The console says why", Toasts.Kind.Error);
             else if (Compat.Gaps.Count > 0) Toasts.Show("Sledders has changed and some features are off. Settings lists them", Toasts.Kind.Error);
+        }
+
+        internal void Unload()
+        {
+            if (!Loaded) return;
+            Menu.SetOpen(false);
+            Wheel.Cancel();
+            DevConsole.SetVisible(false);
+            ModLoader.UnloadAll();
+            InputBlock.Release();
+        }
+
+        private bool Halted()
+        {
+            if (fatal == null) return false;
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            Application.logMessageReceivedThreaded -= OnUnityLog;
+            enabled = false;
+            Boot.Stop("starting " + fatalPart, fatal);
+            return true;
         }
 
         private static readonly List<string> broken = new List<string>();
@@ -121,6 +144,16 @@ namespace MoreSledders
         private void Update()
         {
             var now = Time.realtimeSinceStartup;
+            if (Offend.Stopped) Offend.Update();
+            else Play(now);
+            Rider.Tick();
+            HideHud.Tick();
+            Timescale.Tick();
+            for (int i = 0; i < allPrefs.Count; i++) allPrefs[i].Tick(now);
+        }
+
+        private void Play(float now)
+        {
             GameScreen.Tick();
             Menu.Update();
             DevConsole.Update();
@@ -132,10 +165,6 @@ namespace MoreSledders
             }
             Diag.Tick();
             ModLoader.Each(ModHook.Update);
-            Rider.Tick();
-            HideHud.Tick();
-            Timescale.Tick();
-            for (int i = 0; i < allPrefs.Count; i++) allPrefs[i].Tick(now);
         }
 
         private void FixedUpdate()
@@ -150,7 +179,7 @@ namespace MoreSledders
         private void LateUpdate()
         {
             ModLoader.Each(ModHook.LateUpdate);
-            if (Menu.IsOpen || DevConsole.Visible)
+            if (Menu.IsOpen || DevConsole.Visible || Offend.Open)
             {
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
@@ -162,6 +191,11 @@ namespace MoreSledders
             GUI.depth = -1000;
             try
             {
+                if (Offend.Stopped)
+                {
+                    Offend.OnGUI();
+                    return;
+                }
                 Draw.Scale = Mathf.Clamp(Screen.height / 1080f, 0.6f, 3f);
                 Draw.SettleFocus();
                 ModLoader.Each(ModHook.GUI);
@@ -179,7 +213,7 @@ namespace MoreSledders
         {
             foreach (var prefs in allPrefs) prefs.Save();
             InputBlock.Release();
-            ModLoader.UnloadAll();
+            if (!Offend.Stopped) ModLoader.UnloadAll();
         }
 
         public static void OpenFolder(string path)
