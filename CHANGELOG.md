@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1, 31 December 2026
+
+- Sliders have a small mark where their default is.
+
 ## 2.1.0, 31 December 2026
 
 - The game tells you when a new version is out. Press U in the menu or the button at the top of Settings, then restart Sledders.

@@ -15,7 +15,7 @@ Changed on 31 December 2026 and tried on Hills, single player, keyboard and mous
 | 24 | Not changed. Waits for a yes on the new menu |
 | 25 | Only the double "Pick under crosshair" is gone. Keyboard and controller rows get one page in the new menu |
 | 27 | The dots in the banners are gone. Switches, slider bars and long notes wait for the new menu |
-| 26 | Changed. Sliders say "Game" when the game decides. A mark for the default waits for the new menu |
+| 26 | Changed and tried. Sliders say "Game" when the game decides, and have a small mark at their default |
 | 28 | Changed and tried |
 | 29, 30 | Changed and tried on Hills only |
 | 31 | Changed and tried with a missing file, a damaged file, broken settings and a read-only folder |

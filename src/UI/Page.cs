@@ -513,6 +513,11 @@ namespace MoreSledders
                 var t = Mathf.InverseLerp(min, max, value);
                 Draw.Round(bar, Color.Lerp(Theme.Light, Theme.Fade(Theme.OnAccent, 0.22f), lit), Draw.S(8));
                 if (t > 0f) Draw.Round(new Rect(bar.x, bar.y, Mathf.Max(bar.height, bar.width * t), bar.height), Ink(Theme.Accent, lit), Draw.S(8));
+                if (resettable && reset != unset && reset >= min && reset <= max)
+                {
+                    var at = Mathf.Clamp(bar.x + bar.width * Mathf.InverseLerp(min, max, reset), bar.x + Draw.S(3), bar.xMax - Draw.S(3));
+                    Draw.Round(new Rect(Mathf.Round(at - Draw.S(1)), bar.yMax + Draw.S(3), Draw.S(2), Draw.S(6)), Ink(Theme.Soft, lit), 0f);
+                }
                 Draw.Text(new Rect(bar.xMax + Draw.S(8), r.y, valueW + Draw.S(4), r.height), value == unset ? "Game" : value.ToString(format, CultureInfo.InvariantCulture) + suffix, Body, Ink(Theme.Text, lit), Anchor.Right);
             }
             return value;

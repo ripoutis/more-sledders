@@ -20,7 +20,7 @@ namespace MoreSledders
 {
     public static class Boot
     {
-        public const string Version = "2.1.0";
+        public const string Version = "2.1.1";
 
         public static string Root { get; private set; }
         public static string GameRoot { get; private set; }
