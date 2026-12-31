@@ -4,6 +4,25 @@
 
 Tested on Sledders (Steam build 27505697) under Proton on Linux, 1920x1080, with real key presses, on the map Hills in single player. The mod was still called Sleep 2.0.0 that day, so the screenshots show the old name.
 
+## Where they stand
+
+Changed on 31 December 2026 and tried on Hills, single player, keyboard and mouse, Proton, 1920x1080. "Tried" means the steps below were done again and the problem did not come back. None of them count as fixed until Xyxes has played it. The descriptions further down are from before the changes.
+
+| Number | State |
+| --- | --- |
+| 1 to 12, 14 to 23 | Changed and tried |
+| 13 | Changed and tried. Gravity still sits in two tabs until the new menu is built |
+| 24 | Not changed. Waits for a yes on the new menu |
+| 25 | Only the double "Pick under crosshair" is gone. Keyboard and controller rows get one page in the new menu |
+| 27 | The dots in the banners are gone. Switches, slider bars and long notes wait for the new menu |
+| 26 | Changed. Sliders say "Game" when the game decides. A mark for the default waits for the new menu |
+| 28 | Changed and tried |
+| 29, 30 | Changed and tried on Hills only |
+| 31 | Changed and tried with a missing file, a damaged file, broken settings and a read-only folder |
+| 32 | One command each for Linux and Windows. The Linux one is tried with the real game. The Windows one is only tried on GitHub's Windows machine with a pretend game folder |
+
+The clock in the map's forecast shows the time on your PC when the game's own clock stands still. The game does that without mods too, so it was left alone.
+
 ## Menu and keys
 
 ### 1. Insert opens the menu but never closes it
@@ -256,7 +275,7 @@ The silent start was seen in game. The rest is read in code.
 
 Tested on an empty game folder.
 
-- Do: run `linux/install.sh` on a computer that has never had a mod loader.
+- Do: run `linux/install.sh`, which was the only installer then, on a computer that has never had a mod loader.
 - Happens: it stops because `winhttp.dll` is missing. That file is the loader (Doorstop) and does not come with the mod. There is nothing for Windows at all, nothing to download, and building it needs Linux with Wine. Other Sledders mods use MelonLoader, and nothing checks for that.
 
 ## Not tested

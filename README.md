@@ -2,63 +2,59 @@
 
 A mod menu for [Sledders](https://store.steampowered.com/app/2486740/Sledders/). Fly your sled, change how it rides, teleport around the map, spawn things, race your own ghost, take photos. It opens inside the game and works from the keyboard or a PS4 controller.
 
-It works, but it is not ready for other people yet. There are [32 known problems](docs/fix-list.md), and it has never been run on a real Windows PC.
+It is new. Playing it turned up [32 problems](docs/fix-list.md), most of them have been worked on, and the menu redesign has not started. The game with the mod in it has only been run on Linux so far. If you try it on Windows, [say how it went](https://github.com/ripoutis/more-sledders/issues).
 
 ## Install
 
-There is no download yet. For now you need the `MoreSledders` folder from someone who has [built it](docs/building.md).
+Close Sledders first.
 
-Both systems need Doorstop, the small loader that starts the mod with the game. Get [doorstop_win_release_4.5.0.zip](https://github.com/NeighTools/UnityDoorstop/releases/tag/v4.5.0) and use the files in its `x64` folder. Linux uses the Windows file too, since the game runs through Proton.
+**Windows:** right click the Start button, open Terminal or PowerShell, paste this and press Enter.
 
-If you already have BepInEx or MelonLoader in the game folder, stop here. Running two loaders has not been tried.
+```powershell
+irm https://raw.githubusercontent.com/ripoutis/more-sledders/main/install.ps1 | iex
+```
 
-### Windows
+**Linux:** paste this in a terminal.
 
-| Status | Not tested on a real PC |
-| --- | --- |
-| You need | Sledders on Steam, Doorstop 4.5.0, the `MoreSledders` folder |
-| Game folder | `C:\Program Files (x86)\Steam\steamapps\common\Sledders`, or right click the game in Steam > Manage > Browse local files |
-| Settings | `MoreSledders\Config` in the game folder |
-| Log | `MoreSledders\Logs\latest.log` in the game folder |
+```bash
+curl -fsSL https://raw.githubusercontent.com/ripoutis/more-sledders/main/install.sh | bash
+```
 
-1. Close the game.
-2. Put `winhttp.dll` and `doorstop_config.ini` from the Doorstop zip next to `Sledders.exe`.
-3. Put the `MoreSledders` folder next to `Sledders.exe` too.
-4. Open `doorstop_config.ini` and change the `target_assembly` line to `target_assembly=MoreSledders\MoreSledders.dll`.
-5. Start the game from Steam and press Insert.
+Then start Sledders and press Insert.
 
-To update, replace `MoreSledders.dll` and the `core` folder. Your settings stay.
+The command finds the game in your Steam libraries, puts the mod in its folder and touches none of the game's own files. On Linux it also gives Proton the one setting the mod needs, so there are no launch options to fill in. If you have never started Sledders on that computer, start it once first.
 
-To remove it, delete `winhttp.dll`, `doorstop_config.ini` and the `MoreSledders` folder.
+### Update or remove
 
-### Linux
+Run the same command again. It asks if you want the newest version or want the mod gone. Your settings survive both.
 
-| Status | Runs on CachyOS with Proton Experimental |
-| --- | --- |
-| You need | Sledders on Steam, Doorstop 4.5.0, this repo |
-| Game folder | `~/.local/share/Steam/steamapps/common/Sledders`. Somewhere else? Set `SLEDDERS_DIR` to it |
-| Settings | `MoreSledders/Config` in the game folder |
-| Log | `MoreSledders/Logs/latest.log` in the game folder |
+### Playing without the mod
 
-1. Close the game.
-2. Put `winhttp.dll` and `doorstop_config.ini` from the Doorstop zip next to `Sledders.exe`.
-3. Run `linux/install.sh`. It copies the mod in and builds it first if there is no build.
-4. If it asks you to, add `WINEDLLOVERRIDES="winhttp=n,b" %command%` to the launch options in Steam.
-5. Start Sledders (Modded) from your app menu and press Insert in the game.
+On Linux you get two entries in your app menu, Sledders (Modded) and Sledders (Vanilla). Starting from Steam uses whichever you picked last.
 
-Sledders (Vanilla) in the app menu starts the game without the mod. Starting from Steam uses whichever you picked last.
+On Windows, open `doorstop_config.ini` in the game folder and change `enabled = true` to `false`.
 
-To update, pull the repo, run `./build.sh` and then `linux/install.sh`. Your settings stay.
+### Other mod loaders
 
-To remove it, run `linux/uninstall.sh`. It puts `doorstop_config.ini` back and leaves your settings in place.
+With MelonLoader installed, the same command sets More Sledders up as a MelonLoader mod and leaves MelonLoader alone. Tested with MelonLoader 0.7.5 under Proton. The two app menu entries are not made then.
+
+BepInEx is not supported. The command stops without changing anything when it finds BepInEx or a loader it does not know.
+
+### By hand
+
+Download `MoreSledders.zip` from the [latest release](https://github.com/ripoutis/more-sledders/releases/latest). Put the `MoreSledders` folder and both files from `Doorstop` next to `Sledders.exe`. With MelonLoader, leave `Doorstop` out and put `MelonLoader/MoreSledders.Melon.dll` in the game's `Mods` folder instead. On Linux without the command, the launch options have to be `WINEDLLOVERRIDES="winhttp=n,b" %command%`.
+
+To find the game folder, right click Sledders in Steam > Manage > Browse local files.
 
 ## If the menu does not open
 
 | What you see | What to check |
 | --- | --- |
-| Nothing happens on Insert and there is no `Logs` folder | Doorstop did not start the mod. Check that `winhttp.dll` is next to `Sledders.exe` and that `target_assembly` is right. On Linux, check the launch options too |
-| There is a `latest.log` but no menu | Search it for `Error` |
-| It stopped working after a game update | The mod is tied to one version of the game, Steam build 27505697 right now |
+| A message that More Sledders could not start | It says what went wrong and where `startup-error.txt` is |
+| "Sledders was not found" | The game is not in a Steam library on this computer. Set `SLEDDERS_DIR` to the folder with `Sledders.exe` and run the command again |
+| Nothing happens on Insert and there is no `MoreSledders/Logs` folder | The loader did not start. Run the install command again. If `winhttp.dll` keeps disappearing from the game folder, your antivirus takes it |
+| There is a `latest.log` in `MoreSledders/Logs` but no menu | Search it for `Error` |
+| Some things stopped working after a game update | Settings > Off in this version of Sledders lists what the mod could not find. It is made for Steam build 27505697 |
 
 ## More
 

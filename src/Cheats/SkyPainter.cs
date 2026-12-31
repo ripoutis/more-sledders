@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace MoreSledders
@@ -15,6 +16,18 @@ namespace MoreSledders
             public Color FeatureColor, FeatureColor2;
             public float SunY, SunX, SunSize;
             public Color Sun;
+        }
+
+        public static float Hour(string theme)
+        {
+            switch (theme)
+            {
+                case "Galaxy": case "Aurora": case "Blood Moon": case "Void": case "Toxic": return 23f;
+                case "Candy Sunset": return 18.4f;
+                case "Deep Dusk": return 19f;
+                case "Arctic Noon": return 12f;
+                default: return float.NaN;
+            }
         }
 
         public static Color FogColor(string theme)
@@ -74,7 +87,7 @@ namespace MoreSledders
             var p = Get(theme);
             var pixels = new Color32[w * h];
             var rng = new System.Random(theme.GetHashCode());
-            for (int y = 0; y < h; y++)
+            Parallel.For(0, h, y =>
             {
                 var v = (y + 0.5f) / h;
                 var elev = (v - 0.5f) * 2f;
@@ -153,7 +166,7 @@ namespace MoreSledders
                     }
                     pixels[y * w + x] = c;
                 }
-            }
+            });
             if (p.Stars > 0f)
             {
                 var count = (int)(w * h * 0.0035f * p.Stars);

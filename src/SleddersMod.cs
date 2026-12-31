@@ -43,6 +43,7 @@ namespace MoreSledders
         public virtual void OnFixedUpdate() { }
         public virtual void OnLateUpdate() { }
         public virtual void OnGUI() { }
+        public virtual void OnHud(Hud hud) { }
         public virtual void OnSceneLoaded(string scene, int index) { }
         public virtual void OnMenu(Page page) { }
     }

@@ -91,7 +91,7 @@ namespace MoreSledders
         private Pref<PadButton> boostPad, hopPad, uprightPad, flyPad, stopPad;
 
         private readonly Dictionary<string, BindingGroup> groups = new Dictionary<string, BindingGroup>();
-        private Binding fallThreshold, fuelUsage;
+        private Binding fuelUsage;
         private MemberInfo fuelEnabledMember;
         private object fuelOwner;
         private bool fuelOriginal;
@@ -99,8 +99,10 @@ namespace MoreSledders
         private MemberInfo powerMember;
         private object headlight;
         private Component captured;
-        private bool appliedNoBail, appliedFuel;
-        private readonly Dictionary<Rigidbody, bool> gravityBackup = new Dictionary<Rigidbody, bool>();
+        private bool appliedFuel;
+        private readonly Flight flight = new Flight();
+        private Vector3 hopSpin;
+        private float hopAt = -10f;
         private readonly HashSet<Component> swamps = new HashSet<Component>();
         private Component swampSled;
         private static FieldInfo swampField;
@@ -123,13 +125,18 @@ namespace MoreSledders
             spring = Prefs.Slider("spring", 1f, 0.25f, 4f, "Suspension spring", "0.00");
             damping = Prefs.Slider("damping", 1f, 0.25f, 4f, "Suspension damping", "0.00");
             track = Prefs.Slider("track", 1f, 0.25f, 4f, "Track stiffness", "0.00");
-            gravity = Prefs.Slider("gravity", 1f, 0f, 3f, "Gravity on your sled", "0.00");
-            noBail = Prefs.Toggle("no_bail", false, "Never bail", "Crashes no longer throw you off");
+            gravity = Prefs.Session(Prefs.Slider("gravity", 1f, 0f, 3f, "Gravity on your sled", "0.00", "At 0 the sled floats in place instead of drifting away"));
+            noBail = Prefs.Toggle("no_bail", false, "Never bail", "Crashes and deep water no longer throw you off. Turning it on puts you back on the sled");
+            noBail.Changed += on =>
+            {
+                if (on && Enabled) Rider.Remount();
+            };
             infiniteFuel = Prefs.Toggle("infinite_fuel", false, "Infinite fuel");
             headlights = Prefs.Toggle("headlights", false, "Headlights always on");
-            fly = Prefs.Toggle("fly", false, "Fly", "WASD or left stick, Space/R2 up, Ctrl/L2 down, Shift/L3 faster, scroll for speed");
-            flySpeed = Prefs.Slider("fly_speed", 35f, 5f, 200f, "Fly speed", "0", null);
-            followCamera = Prefs.Toggle("fly_camera", true, "Fly where you look", "Off keeps forward flat so you only climb with Space or R2");
+            fly = Prefs.Session(Prefs.Toggle("fly", false, "Fly", "WASD or left stick, Space or R2 up, Ctrl or L2 down, Shift or L3 faster, mouse wheel for speed"));
+            flySpeed = Prefs.Slider("fly_speed", 35f, 5f, 200f, "Fly speed", "0");
+            flySpeed.Changed += v => flight.Cruise = v;
+            followCamera = Prefs.Toggle("fly_camera", true, "Fly where you look", "Off keeps forward level, so only Space, Ctrl, R2 and L2 change your height");
             noclip = Prefs.Toggle("fly_noclip", false, "Pass through things while flying");
             keepMomentum = Prefs.Toggle("fly_momentum", true, "Keep speed when you stop flying");
             boostStrength = Prefs.Slider("boost", 20f, 5f, 80f, "Boost strength", "0");
@@ -181,7 +188,8 @@ namespace MoreSledders
 
         public override void OnDisable()
         {
-            if (flying) EndFlight();
+            flight.End(keepMomentum.Value);
+            Rider.Hold("no_bail", false);
             RestoreAll();
             Clear();
         }
@@ -189,8 +197,7 @@ namespace MoreSledders
         private void OnSledChanged(Component sled)
         {
             RestoreAll();
-            flying = false;
-            RestoreColliders();
+            flight.End(true);
             Clear();
             if (hasMark && (sled == null || sled.gameObject.scene.handle != markScene)) hasMark = false;
         }
@@ -198,7 +205,6 @@ namespace MoreSledders
         private void Clear()
         {
             groups.Clear();
-            fallThreshold = null;
             fuelUsage = null;
             fuelEnabledMember = null;
             fuelOwner = null;
@@ -206,9 +212,7 @@ namespace MoreSledders
             powerMember = null;
             headlight = null;
             captured = null;
-            appliedNoBail = false;
             appliedFuel = false;
-            gravityBackup.Clear();
             swamps.Clear();
             swampSled = null;
         }
@@ -262,8 +266,6 @@ namespace MoreSledders
                     }
                 }
             }
-            var ragdoll = R.Get(sled, "ragDollCollisionController");
-            fallThreshold = Binding.Make(ragdoll, "ragdollTreshold");
             fuelUsage = Binding.Make(sled, "fuelUsageMultiplier");
             fuelEnabledMember = R.Member(sled.GetType(), "enableFuelConsumption");
             fuelOwner = sled;
@@ -286,11 +288,6 @@ namespace MoreSledders
             Group("anti_roll").Apply(antiRoll.Value);
             Group("spring").Apply(spring.Value);
             Group("damping").Apply(damping.Value);
-            if (fallThreshold != null && (noBail.Value || appliedNoBail))
-            {
-                fallThreshold.Set(noBail.Value ? 1e7 : fallThreshold.Original);
-                appliedNoBail = noBail.Value;
-            }
             if (infiniteFuel.Value || appliedFuel)
             {
                 if (infiniteFuel.Value && !appliedFuel) Refuel();
@@ -303,219 +300,86 @@ namespace MoreSledders
         private void RestoreAll()
         {
             foreach (var g in groups.Values) g.Restore();
-            if (appliedNoBail && fallThreshold != null) fallThreshold.Restore();
             if (appliedFuel)
             {
                 if (fuelEnabledMember != null) R.Write(fuelOwner, fuelEnabledMember, fuelOriginal);
                 if (fuelUsage != null) fuelUsage.Restore();
             }
-            appliedNoBail = false;
             appliedFuel = false;
-            RestoreGravity();
-        }
-
-        private void RestoreGravity()
-        {
-            foreach (var pair in gravityBackup)
-                if (pair.Key != null) pair.Key.useGravity = pair.Value;
-            gravityBackup.Clear();
         }
 
         public override void OnUpdate()
         {
             var sled = Game.Sled;
-            if (sled == null)
-            {
-                if (flying) EndFlight();
-                return;
-            }
+            Rider.Hold("no_bail", noBail.Value && sled != null);
+            if (sled == null) return;
             if (!ReferenceEquals(sled, captured)) Capture(sled);
             Apply();
-            if (Menu.InputTaken) return;
-            if (Keys.Pressed(boostKey.Value) || Pad.Pressed(boostPad.Value)) Boost();
-            if (Keys.Pressed(hopKey.Value) || Pad.Pressed(hopPad.Value)) Hop();
-            if (Keys.Pressed(uprightKey.Value) || Pad.Pressed(uprightPad.Value)) Upright();
-            if (Keys.Pressed(stopKey.Value) || Pad.Pressed(stopPad.Value)) Stop();
-            if (Keys.Pressed(flyKey.Value) || Pad.Pressed(flyPad.Value))
+            if (!Menu.InputTaken)
             {
-                fly.Value = !fly.Value;
-                Toasts.Show(fly.Value ? "Fly on" : "Fly off");
+                if (Keys.Pressed(boostKey.Value) || Pad.Pressed(boostPad.Value)) Boost();
+                if (Keys.Pressed(hopKey.Value) || Pad.Pressed(hopPad.Value)) Hop();
+                if (Keys.Pressed(uprightKey.Value) || Pad.Pressed(uprightPad.Value)) Upright();
+                if (Keys.Pressed(stopKey.Value) || Pad.Pressed(stopPad.Value)) Stop();
+                if (Keys.Pressed(flyKey.Value) || Pad.Pressed(flyPad.Value)) fly.Value = !fly.Value;
             }
-            if (flying)
-            {
-                try
-                {
-                    var mouse = Mouse.current;
-                    var wheel = mouse != null ? mouse.scroll.ReadValue().y : 0f;
-                    if (Math.Abs(wheel) > 0.01f)
-                    {
-                        flySpeed.Value = Mathf.Clamp(Mathf.Round(flySpeed.Value * (wheel > 0f ? 1.2f : 1f / 1.2f)), flySpeed.Min, flySpeed.Max);
-                        speedShownUntil = Time.unscaledTime + 1.2f;
-                    }
-                }
-                catch
-                {
-                }
-            }
+            StepFlight();
         }
 
-        private bool flying;
-        private float flyTextAt = -10f;
-        private string flyText = "";
+        private void StepFlight()
+        {
+            if (!fly.Value)
+            {
+                flight.End(keepMomentum.Value);
+                return;
+            }
+            flight.AlongView = followCamera.Value;
+            flight.Ghost = noclip.Value;
+            flight.LookSpeed = CameraCheats.LookSpeed;
+            if (!flight.On && !flight.Begin(flySpeed.Value)) return;
+            var steering = !Menu.InputTaken && GameScreen.Riding && !CameraCheats.Out;
+            flight.Update(steering);
+            if (steering) flight.Scroll(flySpeed.Min, flySpeed.Max);
+        }
 
-        internal bool IsFlying { get { return flying || fly.Value; } }
+        public override void OnLateUpdate()
+        {
+            flight.LateUpdate();
+        }
+
+        internal bool IsFlying { get { return flight.On || fly.Value; } }
+
+        internal static float GravityScale { get { return Active != null && Active.Enabled ? Active.gravity.Value : 1f; } }
+        internal bool StockGravity { get { return Math.Abs(gravity.Value - 1f) < 0.001f; } }
 
         internal void StopFlying()
         {
-            if (fly.Value) fly.Value = false;
-        }
-        private float speedShownUntil;
-        private Vector3 flyVelocity;
-        private readonly Dictionary<Collider, bool> colliderBackup = new Dictionary<Collider, bool>();
-
-        private void BeginFlight()
-        {
-            flying = true;
-            var main = Game.Body;
-            flyVelocity = main != null ? main.linearVelocity : Vector3.zero;
-            foreach (var rb in Game.Bodies)
-            {
-                if (rb == null) continue;
-                if (!gravityBackup.ContainsKey(rb)) gravityBackup[rb] = rb.useGravity;
-                rb.useGravity = false;
-            }
-        }
-
-        private void EndFlight()
-        {
-            flying = false;
-            RestoreGravity();
-            RestoreColliders();
-        }
-
-        private void SetNoclip(bool on)
-        {
-            if (on && colliderBackup.Count == 0 && Game.Sled != null)
-            {
-                foreach (var c in Game.Sled.GetComponentsInChildren<Collider>(true))
-                {
-                    if (c == null || c.isTrigger) continue;
-                    colliderBackup[c] = c.enabled;
-                    c.enabled = false;
-                }
-            }
-            else if (!on && colliderBackup.Count > 0) RestoreColliders();
-        }
-
-        private void RestoreColliders()
-        {
-            foreach (var pair in colliderBackup)
-                if (pair.Key != null) pair.Key.enabled = pair.Value;
-            colliderBackup.Clear();
-        }
-
-        private Vector3 FlyInput(out bool fast)
-        {
-            fast = false;
-            var move = Vector3.zero;
-            if (Menu.InputTaken) return move;
-            if (Keys.Held(Key.W)) move.z += 1f;
-            if (Keys.Held(Key.S)) move.z -= 1f;
-            if (Keys.Held(Key.D)) move.x += 1f;
-            if (Keys.Held(Key.A)) move.x -= 1f;
-            if (Keys.Held(Key.Space)) move.y += 1f;
-            if (Keys.Held(Key.LeftCtrl)) move.y -= 1f;
-            fast = Keys.Held(Key.LeftShift);
-            var pad = Pad.Current;
-            if (pad != null)
-            {
-                try
-                {
-                    var stick = pad.leftStick.ReadValue();
-                    if (stick.sqrMagnitude > 0.02f)
-                    {
-                        move.x += stick.x;
-                        move.z += stick.y;
-                    }
-                    move.y += pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
-                    if (pad.leftStickButton.isPressed) fast = true;
-                }
-                catch
-                {
-                }
-            }
-            return move;
+            fly.Value = false;
+            flight.End(keepMomentum.Value);
         }
 
         public override void OnFixedUpdate()
         {
             if (!Game.HasSled) return;
-            var bodies = Game.Bodies;
-            if (fly.Value)
+            if (flight.On)
             {
-                if (!flying) BeginFlight();
-                SetNoclip(noclip.Value);
-                var main = Game.Body;
-                if (main == null || main.isKinematic) return;
-                var dt = Time.fixedDeltaTime;
-                var cam = Camera.main;
-                var look = cam != null ? cam.transform.forward : main.rotation * Vector3.forward;
-                var flat = new Vector3(look.x, 0f, look.z);
-                if (flat.sqrMagnitude < 0.0001f) flat = main.rotation * Vector3.forward;
-                flat.Normalize();
-                var right = Vector3.Cross(Vector3.up, flat);
-                bool fast;
-                var input = FlyInput(out fast);
-                var forward = followCamera.Value ? look.normalized : flat;
-                var wish = forward * input.z + right * input.x + Vector3.up * input.y;
-                if (wish.sqrMagnitude > 1f) wish.Normalize();
-                var top = flySpeed.Value * (fast ? 2.5f : 1f);
-                var target = wish * top;
-                var rate = target.sqrMagnitude > 0.01f ? top * 1.6f : top * 2.4f;
-                flyVelocity = Vector3.MoveTowards(flyVelocity, target, Mathf.Max(rate, 20f) * dt);
-                foreach (var rb in bodies)
-                {
-                    if (rb == null || rb.isKinematic) continue;
-                    rb.useGravity = false;
-                    rb.linearVelocity = flyVelocity;
-                }
-
-                var horizontal = new Vector3(flyVelocity.x, 0f, flyVelocity.z);
-                var heading = horizontal.magnitude > 3f ? horizontal.normalized : flat;
-                var sideways = Vector3.Dot(target - flyVelocity, right) / Mathf.Max(top, 1f);
-                var climb = flyVelocity.y / Mathf.Max(top, 1f);
-                var bank = Mathf.Clamp(-input.x * 18f - sideways * 25f, -35f, 35f);
-                var pitch = Mathf.Clamp(-climb * 25f, -30f, 30f);
-                var goal = Quaternion.LookRotation(heading, Vector3.up) * Quaternion.Euler(pitch, 0f, bank);
-                var error = goal * Quaternion.Inverse(main.rotation);
-                float angle;
-                Vector3 axis;
-                error.ToAngleAxis(out angle, out axis);
-                if (angle > 180f) angle -= 360f;
-                if (!float.IsNaN(axis.x) && Math.Abs(angle) > 0.01f)
-                {
-                    var wanted = axis.normalized * (angle * Mathf.Deg2Rad * 6f);
-                    main.angularVelocity = Vector3.Lerp(main.angularVelocity, wanted, 0.35f);
-                }
-                foreach (var rb in bodies)
-                    if (rb != null && rb != main && !rb.isKinematic) rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, main.angularVelocity, 0.5f);
+                flight.Step(Time.fixedDeltaTime);
                 return;
             }
-            if (flying)
+            if (Time.time < hopAt + 0.25f && Motion.LastPush == hopAt && Motion.LastCarried < hopAt) Game.Body.angularVelocity = hopSpin;
+            if (StockGravity) return;
+            CaptureSwamps();
+            var extra = Physics.gravity * (gravity.Value - 1f);
+            var drift = Mathf.Clamp01(1f - gravity.Value / 0.2f);
+            var keep = Mathf.Exp(-1.5f * drift * Time.fixedDeltaTime);
+            foreach (var rb in Game.Bodies)
             {
-                EndFlight();
-                var main = Game.Body;
-                if (main != null && !keepMomentum.Value)
-                    foreach (var rb in bodies)
-                        if (rb != null && !rb.isKinematic) rb.linearVelocity = Vector3.ClampMagnitude(rb.linearVelocity, 5f);
-            }
-            if (gravityBackup.Count > 0) RestoreGravity();
-            if (Math.Abs(gravity.Value - 1f) > 0.001f)
-            {
-                CaptureSwamps();
-                var extra = Physics.gravity * (gravity.Value - 1f);
-                foreach (var rb in bodies)
-                    if (rb != null && !rb.isKinematic && rb.useGravity) rb.AddForce(extra, ForceMode.Acceleration);
+                if (rb == null || rb.isKinematic || !rb.useGravity) continue;
+                rb.AddForce(extra, ForceMode.Acceleration);
+                if (drift <= 0f) continue;
+                var v = rb.linearVelocity;
+                v.y *= keep;
+                rb.linearVelocity = v;
             }
         }
 
@@ -533,7 +397,7 @@ namespace MoreSledders
         private static void SwampPostfix(Component __instance, float __result)
         {
             var self = Active;
-            if (self == null || !self.Enabled || self.flying || swampField == null) return;
+            if (self == null || !self.Enabled || self.flight.On || swampField == null) return;
             var g = self.gravity.Value;
             if (Math.Abs(g - 1f) <= 0.001f || !self.swamps.Contains(__instance)) return;
             var list = swampField.GetValue(__instance) as Rigidbody[];
@@ -546,21 +410,10 @@ namespace MoreSledders
             }
         }
 
-        public override void OnGUI()
+        public override void OnHud(Hud hud)
         {
-            if (!flying || Menu.IsOpen || Toasts.Muted || !Draw.Repaint) return;
-            if (Time.unscaledTime - flyTextAt > 0.1f)
-            {
-                flyTextAt = Time.unscaledTime;
-                flyText = "FLYING  " + Mathf.RoundToInt(flyVelocity.magnitude) + " / " + Mathf.RoundToInt(flySpeed.Value) + " m/s";
-            }
-            var text = flyText;
-            var showSpeed = Time.unscaledTime < speedShownUntil;
-            var w = Draw.Width(text, 14, true) + Draw.S(36);
-            var r = new Rect((Screen.width - w) / 2f, Draw.S(22), w, Draw.S(34));
-            Draw.Box(r, Theme.Fade(Theme.Window, 0.8f), r.height / 2f);
-            Draw.Circle(new Vector2(r.x + Draw.S(16), r.center.y), Draw.S(4), showSpeed ? Theme.Text : Theme.Accent);
-            Draw.Text(new Rect(r.x + Draw.S(26), r.y, w, r.height), text, 14, Theme.Text, Anchor.Left, true);
+            if (flight.On) hud.Status(flight.Boosting ? "Flying fast" : "Flying", Mathf.RoundToInt(flight.Speed) + " of " + Mathf.RoundToInt(flight.Cruise) + " m/s");
+            else if (!StockGravity) hud.Status(gravity.Value < 0.01f ? "No gravity" : "Gravity " + gravity.Value.ToString("0.0") + "x", null);
         }
 
         private static string Bind(Pref<Key> key, Pref<PadButton> pad)
@@ -571,16 +424,19 @@ namespace MoreSledders
 
         private void Boost()
         {
-            Game.MarkImpulse();
+            Motion.Pushed();
             var b = Game.Body;
             if (b != null) b.AddForce(b.transform.forward * boostStrength.Value, ForceMode.VelocityChange);
         }
 
         private void Hop()
         {
-            Game.MarkImpulse();
+            Motion.Pushed();
             var b = Game.Body;
-            if (b != null) b.AddForce(Vector3.up * hopStrength.Value, ForceMode.VelocityChange);
+            if (b == null) return;
+            b.AddForce(Vector3.up * hopStrength.Value, ForceMode.VelocityChange);
+            hopSpin = b.angularVelocity;
+            hopAt = Motion.LastPush;
         }
 
         private void Upright()
@@ -591,7 +447,7 @@ namespace MoreSledders
 
         private void Stop()
         {
-            Game.MarkImpulse();
+            Motion.Pushed();
             foreach (var rb in Game.Bodies)
             {
                 if (rb == null || rb.isKinematic) continue;
@@ -610,8 +466,9 @@ namespace MoreSledders
                 m.Invoke(sled, new object[] { 1f });
                 return true;
             }
-            catch
+            catch (Exception e)
             {
+                global::MoreSledders.Log.Once("Sled", "Refuel failed", e);
                 return false;
             }
         }
@@ -631,8 +488,8 @@ namespace MoreSledders
             else p.Note("Riding " + Game.SledName + ". Right click a slider to reset it.");
 
             p.Section("Actions");
-            var act = p.ButtonGrid(3, new[] { "Boost", "Hop", "Flip upright", "Full stop", "Refuel", "Last checkpoint", "Mark spot", "Back to mark", "Reset all" },
-                new[] { Bind(boostKey, boostPad), Bind(hopKey, hopPad), Bind(uprightKey, uprightPad), Bind(stopKey, stopPad), "fills the tank", "game respawn", "remember here", hasMark ? "ready" : "none yet", "defaults" });
+            var act = p.ButtonGrid(3, new[] { "Boost", "Hop", "Flip upright", "Full stop", "Refuel", "Last checkpoint", "Mark spot", "Back to mark" },
+                new[] { Bind(boostKey, boostPad), Bind(hopKey, hopPad), Bind(uprightKey, uprightPad), Bind(stopKey, stopPad), "fills the tank", "game respawn", "remember here", hasMark ? "ready" : "none yet" });
             switch (act)
             {
                 case 0: Boost(); break;
@@ -654,10 +511,6 @@ namespace MoreSledders
                 case 7:
                     if (hasMark) Game.TeleportExact(markPosition + Vector3.up * 0.5f, markRotation);
                     else Toasts.Show("Mark a spot first", Toasts.Kind.Error);
-                    break;
-                case 8:
-                    foreach (var pref in Prefs.Items) if (pref.Kind == PrefKind.Slider || pref.Kind == PrefKind.Toggle) pref.Reset();
-                    Toasts.Show("Sled back to stock");
                     break;
             }
 

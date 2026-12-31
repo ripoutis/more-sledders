@@ -172,7 +172,8 @@ namespace MoreSledders
         private static DateTime Stamp(string file)
         {
             try { return File.GetLastWriteTimeUtc(file); }
-            catch { return DateTime.MinValue; }
+            catch (IOException) { return DateTime.MinValue; }
+            catch (UnauthorizedAccessException) { return DateTime.MinValue; }
         }
 
         private static void Register(ModEntry entry)
@@ -267,8 +268,10 @@ namespace MoreSledders
             if (entry.Enabled)
             {
                 entry.Enabled = false;
-                try { entry.Mod.OnDisable(); } catch { }
-                try { entry.Mod.Harmony.UnpatchSelf(); } catch { }
+                try { entry.Mod.OnDisable(); }
+                catch (Exception e) { Log.Once(entry.Mod.Name, "turning the mod off", e); }
+                try { entry.Mod.Harmony.UnpatchSelf(); }
+                catch (Exception e) { Log.Once(entry.Mod.Name, "removing the mod's patches", e); }
             }
             Toasts.Show(entry.Mod.Name + " was turned off after errors", Toasts.Kind.Error);
         }
@@ -332,6 +335,17 @@ namespace MoreSledders
                 {
                     Failed(entry, hookNames[(int)hook], e);
                 }
+            }
+        }
+
+        internal static void EachHud(Hud hud)
+        {
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (!entry.Enabled) continue;
+                try { entry.Mod.OnHud(hud); }
+                catch (Exception e) { Failed(entry, "OnHud", e); }
             }
         }
 
@@ -423,8 +437,9 @@ namespace MoreSledders
                         if (!stamps.TryGetValue(file, out seen) || Stamp(file) != seen) Queue(file);
                     }
                 }
-                catch
+                catch (IOException e)
                 {
+                    Log.Once("Loader", "watching the Mods folder", e);
                 }
             }
             string[] pending;

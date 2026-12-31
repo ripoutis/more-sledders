@@ -34,14 +34,7 @@ namespace MoreSledders
         private static Vector2 lastMouse;
         private static readonly PadButton[] all = (PadButton[])Enum.GetValues(typeof(PadButton));
 
-        public static Gamepad Current
-        {
-            get
-            {
-                try { return Gamepad.current; }
-                catch { return null; }
-            }
-        }
+        public static Gamepad Current { get { return Gamepad.current; } }
 
         public static bool Connected { get { return Current != null; } }
 
@@ -83,7 +76,7 @@ namespace MoreSledders
                 var c = Control(button);
                 return c != null && c.isPressed;
             }
-            catch
+            catch (InvalidOperationException)
             {
                 return false;
             }
@@ -96,7 +89,7 @@ namespace MoreSledders
                 var c = Control(button);
                 return c != null && c.wasPressedThisFrame;
             }
-            catch
+            catch (InvalidOperationException)
             {
                 return false;
             }
@@ -107,13 +100,18 @@ namespace MoreSledders
             return (Held(a) && Pressed(b)) || (Held(b) && Pressed(a)) || (Pressed(a) && Pressed(b));
         }
 
+        internal static bool Is(InputControl control, PadButton button)
+        {
+            return control != null && button != PadButton.None && ReferenceEquals(Control(button), control);
+        }
+
         public static Vector2 LeftStick
         {
             get
             {
                 var pad = Current;
                 try { return pad == null ? Vector2.zero : pad.leftStick.ReadValue(); }
-                catch { return Vector2.zero; }
+                catch (InvalidOperationException) { return Vector2.zero; }
             }
         }
 
@@ -123,7 +121,7 @@ namespace MoreSledders
             {
                 var pad = Current;
                 try { return pad == null ? Vector2.zero : pad.rightStick.ReadValue(); }
-                catch { return Vector2.zero; }
+                catch (InvalidOperationException) { return Vector2.zero; }
             }
         }
 
@@ -148,7 +146,7 @@ namespace MoreSledders
                     if (pad.wasUpdatedThisFrame && (AnyPressed() != PadButton.None || pad.leftStick.ReadValue().sqrMagnitude > 0.25f || pad.rightStick.ReadValue().sqrMagnitude > 0.25f))
                         Active = true;
                 }
-                catch
+                catch (InvalidOperationException)
                 {
                 }
             }
@@ -168,7 +166,7 @@ namespace MoreSledders
                 var kb = Keyboard.current;
                 if (kb != null && kb.anyKey.wasPressedThisFrame) Active = false;
             }
-            catch
+            catch (InvalidOperationException)
             {
             }
         }

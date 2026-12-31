@@ -24,6 +24,13 @@ namespace MoreSledders
         private RidePhoto photo;
         private RideCombo combo;
 
+        internal static bool Scoring { get { return active != null && active.Enabled && active.Combos.Value; } }
+
+        internal static void Remark(string text)
+        {
+            active.combo.Remark(text);
+        }
+
         internal static bool PhotoOpen { get { return active != null && active.photo != null && active.photo.Active; } }
 
         private string renaming;
@@ -50,7 +57,7 @@ namespace MoreSledders
             PhotoSpeed = Prefs.Slider("photo_speed", 8f, 1f, 60f, "Camera speed", "0");
             PhotoLook = Prefs.Slider("photo_look", 1f, 0.2f, 3f, "Look sensitivity", "0.00");
             Combos = Prefs.Toggle("combos", true, "Trick combos", "Popups on the right side. Only you see them");
-            ComboWindow = Prefs.Slider("combo_window", 2f, 0.5f, 5f, "Ground time before a combo ends", "0.0");
+            ComboWindow = Prefs.Slider("combo_window", 2f, 0.5f, 5f, "Combo ends after", "0.0", "How long you can stay on the ground before the combo is over");
             NearMiss = Prefs.Toggle("near_miss", true, "Near misses count", "Passing close to trees, rocks or riders at speed");
             NearDistance = Prefs.Slider("near_miss_distance", 2.5f, 1f, 5f, "Near miss distance", "0.0", "Gap between your sled and the thing you pass");
             PhotoKey = Prefs.Keybind("key_photo", Key.F11, "Photo mode");
@@ -174,14 +181,13 @@ namespace MoreSledders
         public override void OnGUI()
         {
             if (!Draw.Repaint) return;
-            if (photo.Active)
-            {
-                photo.DrawHud();
-                return;
-            }
-            if (Toasts.Muted) return;
-            ghost.DrawHud();
-            if (Combos.Value) combo.DrawHud();
+            if (photo.Active) photo.DrawHud();
+        }
+
+        public override void OnHud(Hud hud)
+        {
+            ghost.OnHud(hud);
+            if (Combos.Value) combo.OnHud(hud);
         }
 
         private static string Bind(Pref<Key> key, Pref<PadButton> pad)

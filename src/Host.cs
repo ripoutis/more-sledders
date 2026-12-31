@@ -34,37 +34,66 @@ namespace MoreSledders
         {
             if (started) return;
             started = true;
-            try
+            Run("bringing old settings up to date", Prefs.Migrate);
+            Run("listening to the game", () =>
             {
-                var hostPrefs = new Prefs("Host");
-                unityLog = hostPrefs.Toggle("unity_log", true, "Capture game log");
+                unityLog = new Prefs("Host").Toggle("unity_log", true, "Capture game log");
                 Application.logMessageReceivedThreaded += OnUnityLog;
                 SceneManager.sceneLoaded += OnSceneLoaded;
-                DevConsole.Init();
-                Menu.Init();
-                Rumble.Init();
-                ModLoader.Init();
-                Builtins.Register();
-                foreach (var entry in ModLoader.Entries) Menu.AddModTab(entry);
-                ModLoader.LoadFolder();
+            });
+            Run("checking the game version", GameNames.Check);
+            Run("the console", DevConsole.Init);
+            Run("the menu", Menu.Init, true);
+            Run("the title screen", TitleGuard.Init);
+            Run("the rider", Rider.Init);
+            Run("rumble", Rumble.Init);
+            Run("the mod folder", ModLoader.Init, true);
+            Run("the built-in tabs", Builtins.Register);
+            Run("your mods", ModLoader.LoadFolder);
+            Run("the menu tabs", () =>
+            {
                 foreach (var entry in ModLoader.Entries) Menu.AddModTab(entry);
                 Menu.BuildSystemPages();
-            }
-            catch (Exception e)
+            }, true);
+            if (fatal != null)
             {
-                Log.Error("Loader", "Startup failed: " + e);
+                SceneManager.sceneLoaded -= OnSceneLoaded;
+                Application.logMessageReceivedThreaded -= OnUnityLog;
+                enabled = false;
+                Boot.Stop("starting " + fatalPart, fatal);
+                return;
             }
+            Run("the startup commands", ConCommands.Startup);
+            var open = Keys.Name(Menu.MenuKey);
+            if (Menu.OpenHint != open) open += " or " + Menu.OpenHint;
+            Log.Info("Loader", "Ready. " + ModLoader.Entries.Count + " mods. Press " + open + " for the menu, " + Keys.Name(DevConsole.ConsoleKey) + " for the console.");
+            Toasts.Show("More Sledders ready. Press " + open, Toasts.Kind.Good);
+            if (Boot.Notice != null) Toasts.Show(Boot.Notice, Toasts.Kind.Error);
+            if (Prefs.Damaged.Count > 0) Toasts.Show("Some saved settings in " + string.Join(", ", Prefs.Damaged.ToArray()) + " could not be read and are back to default. The old files stay in the settings folder", Toasts.Kind.Error);
+            if (broken.Count > 0) Toasts.Show("Could not start " + string.Join(", ", broken.ToArray()) + ". The console says why", Toasts.Kind.Error);
+            else if (Compat.Gaps.Count > 0) Toasts.Show("Sledders has changed and some features are off. Settings lists them", Toasts.Kind.Error);
+        }
+
+        private static readonly List<string> broken = new List<string>();
+
+        private static Exception fatal;
+        private static string fatalPart;
+
+        private static void Run(string what, Action step, bool needed = false)
+        {
             try
             {
-                ConCommands.Startup();
-                var open = Keys.Name(Menu.MenuKey);
-                if (Menu.OpenHint != open) open += " or " + Menu.OpenHint;
-                Log.Info("Loader", "Ready. " + ModLoader.Entries.Count + " mods. Press " + open + " for the menu, " + Keys.Name(DevConsole.ConsoleKey) + " for the console.");
-                Toasts.Show("More Sledders ready. Press " + open, Toasts.Kind.Good);
+                step();
             }
             catch (Exception e)
             {
-                Log.Error("Loader", "Console startup failed: " + e);
+                broken.Add(what);
+                if (needed && fatal == null)
+                {
+                    fatal = e;
+                    fatalPart = what;
+                }
+                Log.Error("Loader", "Could not start " + what + ": " + e);
             }
         }
 
@@ -76,19 +105,22 @@ namespace MoreSledders
             var level = type == LogType.Error || type == LogType.Exception || type == LogType.Assert ? LogLevel.Error
                 : type == LogType.Warning ? LogLevel.Warning : LogLevel.Debug;
             if (type == LogType.Exception && !string.IsNullOrEmpty(stack)) message += "\n" + stack;
-            Log.Write(level, "Unity", message);
+            Log.Write(level, Log.GameSource, message);
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             Log.Info("Loader", "Scene " + scene.name + " (" + scene.buildIndex + ")");
             Keys.ForgetDocuments();
+            GameScreen.Forget();
+            HudMap.Forget();
             ModLoader.Each("OnSceneLoaded", m => () => m.OnSceneLoaded(scene.name, scene.buildIndex));
         }
 
         private void Update()
         {
             var now = Time.realtimeSinceStartup;
+            GameScreen.Tick();
             Menu.Update();
             DevConsole.Update();
             ModLoader.Tick(now);
@@ -99,6 +131,8 @@ namespace MoreSledders
             }
             Diag.Tick();
             ModLoader.Each(ModHook.Update);
+            Rider.Tick();
+            HideHud.Tick();
             Timescale.Tick();
             for (int i = 0; i < allPrefs.Count; i++) allPrefs[i].Tick(now);
         }
@@ -106,7 +140,9 @@ namespace MoreSledders
         private void FixedUpdate()
         {
             try { Game.FixedTick(); }
-            catch (Exception e) { Log.Error("Teleport", e.ToString()); }
+            catch (Exception e) { Log.Once("Teleport", "Moving the sled failed", e); }
+            try { Motion.FixedTick(); }
+            catch (Exception e) { Log.Once("Sled", "Checking if the sled is in the air failed", e); }
             ModLoader.Each(ModHook.FixedUpdate);
         }
 
@@ -126,21 +162,22 @@ namespace MoreSledders
             try
             {
                 Draw.Scale = Mathf.Clamp(Screen.height / 1080f, 0.6f, 3f);
+                Draw.SettleFocus();
                 ModLoader.Each(ModHook.GUI);
+                Hud.Shared.Paint();
                 Menu.OnGUI();
                 DevConsole.OnGUI();
-                Toasts.OnGUI();
             }
             catch (Exception e)
             {
-                if (Event.current.type == EventType.Repaint) Log.Error("Menu", e.ToString());
+                Log.Once("Menu", "Drawing the menu failed", e);
             }
         }
 
         private void OnApplicationQuit()
         {
             foreach (var prefs in allPrefs) prefs.Save();
-            Menu.ResumeGame();
+            InputBlock.Release();
             ModLoader.UnloadAll();
         }
 

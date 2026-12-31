@@ -56,7 +56,7 @@ namespace MoreSledders
             var o = Mathf.Max(1f, Draw.S(2f));
             s.normal.textColor = new Color(0f, 0f, 0f, color.a * 0.5f);
             GUI.Label(new Rect(r.x + o, r.y + o, r.width, r.height), text, s);
-            s.normal.textColor = color;
+            s.normal.textColor = Draw.Ink(color);
             GUI.Label(r, text, s);
         }
 

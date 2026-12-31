@@ -17,6 +17,7 @@ namespace MoreSledders
         {
             public string Text;
             public Color Color;
+            public bool Indent;
         }
 
         private static Pref<Key> consoleKey;
@@ -33,6 +34,9 @@ namespace MoreSledders
         private static bool caretToEnd;
         private static bool focusInput;
         private static int lastPanelFrame = -10;
+        private static Pref<bool> everything;
+        private static float wrappedTo;
+        private static int focusedAt;
         private static float drop;
         private static CursorLockMode savedLock;
         private static bool savedVisible;
@@ -50,6 +54,8 @@ namespace MoreSledders
         {
             var prefs = new Prefs("Console");
             consoleKey = prefs.Keybind("key", Key.F10, "Console key", "Opens the console");
+            everything = prefs.Toggle("game_log", false, "Show the game's own log in the console", "Lots of lines, mostly useful when something is broken");
+            everything.Changed += v => revision = -1;
             LoadHistory();
         }
 
@@ -71,7 +77,7 @@ namespace MoreSledders
             }
             else
             {
-                GUIUtility.keyboardControl = 0;
+                Draw.DropFocus();
                 if (!Menu.IsOpen)
                 {
                     Cursor.lockState = savedLock;
@@ -82,9 +88,13 @@ namespace MoreSledders
 
         internal static void Update()
         {
+            if (!Menu.IsOpen && Menu.ClosedFrame != Time.frameCount)
+            {
+                if (Keys.RawPressed(ConsoleKey) && !Keys.GameTyping) Toggle();
+                else if (Visible && Keys.RawPressed(Key.Escape)) SetVisible(false);
+            }
             var want = Visible && !Menu.IsOpen;
-            if (want && (!blocking || !InputBlock.Active)) InputBlock.Set("console", true);
-            else if (!want && blocking) InputBlock.Set("console", false);
+            if (want != blocking) InputBlock.Set("console", want);
             blocking = want;
             if (want)
             {
@@ -98,15 +108,6 @@ namespace MoreSledders
         internal static void OnGUI()
         {
             var e = Event.current;
-            if (e.type == EventType.KeyDown && consoleKey != null && consoleKey.Value != Key.None && Keys.Matches(e, consoleKey.Value) && !Menu.IsOpen)
-            {
-                if (Page.capturing == null)
-                {
-                    Toggle();
-                    e.Use();
-                    return;
-                }
-            }
             var live = Visible && !Menu.IsOpen;
             if (e.type == EventType.Repaint) drop = Mathf.MoveTowards(drop, live ? 1f : 0f, Time.unscaledDeltaTime / 0.2f);
             if (!live)
@@ -115,12 +116,7 @@ namespace MoreSledders
                 if (drop > 0f && !Menu.IsOpen && e.type == EventType.Repaint) DrawDrop(e, false);
                 return;
             }
-            if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape)
-            {
-                SetVisible(false);
-                e.Use();
-                return;
-            }
+            if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Escape || Keys.Matches(e, ConsoleKey))) e.Use();
             DrawDrop(e, true);
         }
 
@@ -165,11 +161,11 @@ namespace MoreSledders
         internal static void DrawPanel(Rect r)
         {
             var e = Event.current;
-            if (Time.frameCount - lastPanelFrame > 2) focusInput = true;
+            if (Time.frameCount - lastPanelFrame > 2) focusInput = !Menu.IsOpen;
             lastPanelFrame = Time.frameCount;
-            Refresh();
             Rect logRect, box, inputRect, submitRect;
             Layout(r, out logRect, out box, out inputRect, out submitRect);
+            Refresh(logRect.width);
 
             var focused = GUI.GetNameOfFocusedControl() == InputName;
             Typing = focused;
@@ -181,6 +177,8 @@ namespace MoreSledders
                 else if (Nav.PageDown) scroll = Mathf.Max(0, scroll - Mathf.Max(1, pageRows - 2));
                 else if (Nav.Up) scroll++;
                 else if (Nav.Down) scroll = Mathf.Max(0, scroll - 1);
+                if (Nav.Activate && !focused) focusInput = true;
+                if (Nav.Secondary) everything.Value = !everything.Value;
             }
             DrawLog(logRect, e);
             DrawBox(box, focused);
@@ -196,6 +194,7 @@ namespace MoreSledders
             {
                 GUI.FocusControl(InputName);
                 focusInput = false;
+                focusedAt = Time.frameCount;
                 caretToEnd = true;
             }
             if (caretToEnd && focused && GUIUtility.keyboardControl != 0)
@@ -227,7 +226,7 @@ namespace MoreSledders
             {
                 case KeyCode.Return:
                 case KeyCode.KeypadEnter:
-                    Submit();
+                    if (Time.frameCount - focusedAt > 1) Submit();
                     e.Use();
                     return;
                 case KeyCode.Tab:
@@ -363,7 +362,8 @@ namespace MoreSledders
             var y = r.yMax - (end - start) * rowH;
             for (int i = start; i < end; i++)
             {
-                Draw.Text(new Rect(r.x, y, r.width, rowH), rows[i].Text, 15, rows[i].Color);
+                var indent = rows[i].Indent ? Draw.S(20) : 0f;
+                Draw.Text(new Rect(r.x + indent, y, r.width - indent, rowH), rows[i].Text, 15, rows[i].Color);
                 y += rowH;
             }
             if (scroll > 0)
@@ -383,24 +383,39 @@ namespace MoreSledders
             }
         }
 
-        private static void Refresh()
+        private static void Refresh(float width)
         {
-            if (revision == Log.Revision) return;
+            if (Event.current.type != EventType.Repaint) return;
+            if (revision == Log.Revision && Mathf.Abs(width - wrappedTo) < 1f) return;
             var atBottom = scroll == 0;
             var before = rows.Count;
             revision = Log.Revision;
+            wrappedTo = width;
             rows.Clear();
-            foreach (var line in Log.Snapshot())
+            var lines = Log.Snapshot(everything.Value);
+            for (int n = 0; n < lines.Count; n++)
             {
+                var line = lines[n];
+                if (line.Level == LogLevel.Debug && !everything.Value) continue;
+                var times = 1;
+                while (n + 1 < lines.Count && lines[n + 1].Text == line.Text && lines[n + 1].Source == line.Source)
+                {
+                    times++;
+                    n++;
+                }
                 var console = line.Source == "Console";
                 var color = line.Level == LogLevel.Error ? Theme.Danger
                     : line.Level == LogLevel.Warning ? Theme.Warn
-                    : line.Level == LogLevel.Debug ? Theme.Faint
-                    : console && line.Text.StartsWith("] ") ? Theme.Muted : Theme.Soft;
-                var prefix = console ? "" : "[" + line.Source + "] ";
-                var parts = line.Text.Split('\n');
-                for (int i = 0; i < parts.Length; i++)
-                    rows.Add(new Row { Text = (i == 0 ? prefix : "    ") + parts[i].TrimEnd('\r'), Color = color });
+                    : line.Level == LogLevel.Debug ? Theme.Muted
+                    : console && line.Text.StartsWith("] ") ? Theme.Muted : Theme.Text;
+                var text = (console ? "" : line.Source + ": ") + line.Text + (times > 1 ? "  (" + times + " times)" : "");
+                var first = true;
+                foreach (var part in text.Split('\n'))
+                    foreach (var piece in Draw.WrapLines(part.TrimEnd('\r'), 15, width - (first ? 0f : Draw.S(20))))
+                    {
+                        rows.Add(new Row { Text = piece, Color = color, Indent = !first });
+                        first = false;
+                    }
             }
             if (!atBottom) scroll = Mathf.Max(0, scroll + rows.Count - before);
         }
@@ -437,8 +452,9 @@ namespace MoreSledders
                 }
                 if (history.Count > HistoryMax) history.RemoveRange(0, history.Count - HistoryMax);
             }
-            catch
+            catch (Exception e)
             {
+                Log.Warn("Console", "Could not read console history: " + e.Message);
             }
         }
 

@@ -49,6 +49,7 @@ namespace MoreSledders
         private Vector3 gateRight = Vector3.right;
         private float runStart, nextSample;
         private bool leftFinish;
+        private float fairFrom;
         private Vector3 prevPos;
         private Quaternion prevRot;
         private bool hasPrev;
@@ -216,6 +217,8 @@ namespace MoreSledders
             Route.Sled = Game.SledName;
             Building = false;
             var time = Running && Scouting ? TrimAtFinish() : -1f;
+            var helped = time > 0f && Motion.HelpedSince(fairFrom);
+            if (helped) time = -1f;
             Running = false;
             Scouting = false;
             if (time > 0f)
@@ -224,7 +227,7 @@ namespace MoreSledders
                 Route.Best = time;
                 Route.When = DateTime.Now.Ticks;
                 LastRun = time;
-                Result(time, -1f, true);
+                Result(time, -1f, true, false);
             }
             else
             {
@@ -234,7 +237,8 @@ namespace MoreSledders
             }
             if (!Save(Route)) return;
             listDirty = true;
-            Toasts.Show(time > 0f ? Route.Name + " saved with your first ride as the ghost" : Route.Name + " saved. " + RestartHint() + " and ride it to set a time", Toasts.Kind.Good);
+            Toasts.Show(time > 0f ? Route.Name + " saved with your first ride as the ghost"
+                : Route.Name + " saved. " + (helped ? "That ride was boosted, so it has no time yet. " : "") + RestartHint() + " and ride it to set a time", Toasts.Kind.Good);
         }
 
         private string NextName(string level)
@@ -338,6 +342,7 @@ namespace MoreSledders
             Running = true;
             Scouting = Building;
             runStart = t0;
+            fairFrom = Mathf.Max(Motion.LastPlaced, Time.time - 4f);
             runCount = 0;
             Append(0f, pos, rot);
             nextSample = Step;
@@ -359,7 +364,8 @@ namespace MoreSledders
             Scouting = false;
             LastRun = t;
             var old = Route.Best;
-            var better = old <= 0f || t < old;
+            var helped = Motion.HelpedSince(fairFrom);
+            var better = !helped && (old <= 0f || t < old);
             if (better)
             {
                 CopyRunToBest();
@@ -368,10 +374,10 @@ namespace MoreSledders
                 Route.Sled = Game.SledName;
                 if (Save(Route)) listDirty = true;
             }
-            Result(t, old, better);
+            Result(t, old, better, helped);
         }
 
-        private void Result(float t, float old, bool better)
+        private void Result(float t, float old, bool better, bool helped)
         {
             resultAt = Time.unscaledTime;
             resultBest = better;
@@ -379,7 +385,8 @@ namespace MoreSledders
             resultDelta = t - old;
             resultClock = RideHud.Clock(t, true);
             resultDeltaText = resultHasDelta ? RideHud.Delta(resultDelta) : null;
-            resultSub = !resultHasDelta ? "First time on " + Route.Name
+            resultSub = helped ? "Boosted, so it is not a record"
+                : !resultHasDelta ? "First time on " + Route.Name
                 : better ? "New best on " + Route.Name
                 : "Best " + RideHud.Clock(old, true);
         }
@@ -1068,45 +1075,48 @@ namespace MoreSledders
             return new Vector3(rd.ReadSingle(), rd.ReadSingle(), rd.ReadSingle());
         }
 
-        internal void DrawHud()
+        internal void OnHud(Hud hud)
         {
             if (Route == null) return;
             if (mod.RaceTags.Value) DrawTag();
-            var w = Draw.S(520f);
-            var x = Screen.width - Draw.S(40f) - w;
-            var y = Mathf.Round(Screen.height * 0.22f);
-            if (Running)
+            if (Running) hud.Panel(HudSpot.TopRight, Draw.S(420f), Draw.S(hasSplit ? 124f : 84f), DrawRun);
+            else if (Time.unscaledTime - resultAt < 6f && resultClock != null) hud.Panel(HudSpot.TopRight, Draw.S(420f), Draw.S(resultDeltaText != null ? 124f : 84f), DrawResult);
+        }
+
+        private void DrawRun(Rect r)
+        {
+            var t = Time.time - runStart;
+            var tenths = Mathf.FloorToInt(t * 10f);
+            if (tenths != clockValue || clockText == null)
             {
-                var t = Time.time - runStart;
-                var tenths = Mathf.FloorToInt(t * 10f);
-                if (tenths != clockValue || clockText == null)
-                {
-                    clockValue = tenths;
-                    clockText = RideHud.Clock(t, false);
-                }
-                RideHud.Big(new Rect(x, y, w, Draw.S(62f)), clockText, 56f, Color.white);
-                y += Draw.S(60f);
-                if (hasSplit)
-                {
-                    var age = Time.unscaledTime - splitAt;
-                    var c = splitDelta <= 0f ? Theme.Good : Theme.Danger;
-                    RideHud.Big(new Rect(x, y, w, Draw.S(40f)), splitText, Mathf.Lerp(42f, 32f, Mathf.Clamp01(age * 5f)), Theme.Fade(c, age < 3f ? 1f : 0.7f));
-                    y += Draw.S(40f);
-                }
-                RideHud.Line(new Rect(x, y, w, Draw.S(24f)), subText, 16f, Theme.Fade(Color.white, 0.85f));
-                return;
+                clockValue = tenths;
+                clockText = RideHud.Clock(t, false);
             }
-            var since = Time.unscaledTime - resultAt;
-            if (since > 6f || resultClock == null) return;
-            var a = Mathf.Clamp01((6f - since) * 1.5f);
-            RideHud.Big(new Rect(x, y, w, Draw.S(62f)), resultClock, 56f, Theme.Fade(resultBest ? Theme.Accent : Color.white, a));
+            var y = r.y;
+            RideHud.Big(new Rect(r.x, y, r.width, Draw.S(60f)), clockText, 56f, Color.white);
+            y += Draw.S(60f);
+            if (hasSplit)
+            {
+                var age = Time.unscaledTime - splitAt;
+                var c = splitDelta <= 0f ? Theme.Good : Theme.Danger;
+                RideHud.Big(new Rect(r.x, y, r.width, Draw.S(40f)), splitText, Mathf.Lerp(42f, 32f, Mathf.Clamp01(age * 5f)), Theme.Fade(c, age < 3f ? 1f : 0.7f));
+                y += Draw.S(40f);
+            }
+            RideHud.Line(new Rect(r.x, y, r.width, Draw.S(24f)), subText, 16f, Theme.Fade(Color.white, 0.85f));
+        }
+
+        private void DrawResult(Rect r)
+        {
+            var a = Mathf.Clamp01((6f - (Time.unscaledTime - resultAt)) * 1.5f);
+            var y = r.y;
+            RideHud.Big(new Rect(r.x, y, r.width, Draw.S(60f)), resultClock, 56f, Theme.Fade(resultBest ? Theme.Accent : Color.white, a));
             y += Draw.S(60f);
             if (resultDeltaText != null)
             {
-                RideHud.Big(new Rect(x, y, w, Draw.S(40f)), resultDeltaText, 32f, Theme.Fade(resultDelta <= 0f ? Theme.Good : Theme.Danger, a));
+                RideHud.Big(new Rect(r.x, y, r.width, Draw.S(40f)), resultDeltaText, 32f, Theme.Fade(resultDelta <= 0f ? Theme.Good : Theme.Danger, a));
                 y += Draw.S(40f);
             }
-            RideHud.Line(new Rect(x, y, w, Draw.S(24f)), resultSub, 16f, Theme.Fade(Color.white, 0.85f * a));
+            RideHud.Line(new Rect(r.x, y, r.width, Draw.S(24f)), resultSub, 16f, Theme.Fade(Color.white, 0.85f * a));
         }
 
         private void DrawTag()

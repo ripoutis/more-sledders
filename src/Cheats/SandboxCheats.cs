@@ -11,12 +11,15 @@ namespace MoreSledders
         public override string MenuTitle { get { return "Sandbox"; } }
         public override int MenuOrder { get { return 24; } }
 
+        private const string OnMap = "On this map";
+        private const float LooseLimit = 6f;
+        private static readonly string[] internals = { "editor", "picker", "gizmo", "debug", "helper", "trigger", "collider", "marker", "decal", "shadow", "proxy", "preview", "placeholder", "blocker", "volume", "beam", "particle", "waypoint", "checkpoint", "spawn", "panels", "sticker", "terrain", "ghost", "indicator" };
+
         private sealed class Spawnable
         {
             public string Name;
             public GameObject Source;
             public int Count;
-            public bool Prefab;
         }
 
         private Pref<bool> physics, grabLoose;
@@ -27,10 +30,16 @@ namespace MoreSledders
         private readonly List<GameObject> spawned = new List<GameObject>();
         private readonly HashSet<GameObject> ours = new HashSet<GameObject>();
         private readonly List<Rigidbody> frozenLoose = new List<Rigidbody>();
+        private readonly HashSet<GameObject> still = new HashSet<GameObject>();
+        private readonly SnowBed snow = new SnowBed();
+        private Pref<string> group;
+        private string[] groups = { OnMap };
+        private Prop waiting;
         private string query = "";
         private bool scanned;
         private GameObject clipboard;
         private string clipboardName;
+        private bool clipboardStill;
 
         private Rigidbody held;
         private float heldDistance;
@@ -40,8 +49,9 @@ namespace MoreSledders
 
         public override void OnLoad()
         {
-            physics = Prefs.Toggle("physics", true, "Physics on spawned props", "Off spawns them frozen in place");
+            physics = Prefs.Toggle("physics", true, "Loose props", "Small props fall, roll and can be thrown. Buildings, ramps and trees always stand where you put them");
             grabLoose = Prefs.Toggle("grab_loose", true, "Physgun grabs loose game objects", "Anything with its own rigidbody that is not a sled");
+            group = Prefs.Text("group", "Foliage", "Group");
             reach = Prefs.Slider("reach", 60f, 10f, 300f, "Reach", "0", "How far the spawn and physgun rays go");
             throwPower = Prefs.Slider("throw", 1f, 0f, 4f, "Throw strength", "0.0", "Multiplies the speed a prop keeps when you let go");
             grabKey = Prefs.Keybind("key_grab", Key.F4, "Physgun (hold)");
@@ -52,7 +62,7 @@ namespace MoreSledders
             ConCommands.Add("ent_remove", "Remove the spawned prop under the crosshair", a => RemoveAimed());
             ConCommands.Add("ent_remove_all", "Remove every prop you spawned", a => CleanUp());
             ConCommands.Add("undo", "Remove the last prop you spawned", a => Undo());
-            ConCommands.Add("ent_list", "ent_list [filter]: lists spawnable props in the console", a => ListAll(string.Join(" ", a).Trim()));
+            ConCommands.Add("ent_list", "ent_list [filter]: lists the props you can spawn", a => ListAll(string.Join(" ", a).Trim()));
         }
 
         public override void OnDisable()
@@ -63,6 +73,9 @@ namespace MoreSledders
                 if (go != null) UnityEngine.Object.Destroy(go);
             spawned.Clear();
             ours.Clear();
+            still.Clear();
+            snow.Clear();
+            waiting = null;
             UnfreezeLoose();
         }
 
@@ -71,6 +84,7 @@ namespace MoreSledders
             Drop(false);
             held = null;
             scanned = false;
+            waiting = null;
             catalog.Clear();
             Prune();
             UnfreezeLoose();
@@ -80,6 +94,7 @@ namespace MoreSledders
         {
             spawned.RemoveAll(g => g == null);
             ours.RemoveWhere(g => g == null);
+            still.RemoveWhere(g => g == null);
         }
 
         private static string Clean(string name)
@@ -131,72 +146,83 @@ namespace MoreSledders
             return m < 60f;
         }
 
+        private static bool Internal(string name)
+        {
+            foreach (var word in internals)
+                if (name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
+        private static string Tidy(string name)
+        {
+            var n = Clean(name);
+            var lod = n.IndexOf("LOD", StringComparison.Ordinal);
+            if (lod > 1) n = n.Substring(0, lod);
+            if (n.StartsWith("Prop", StringComparison.Ordinal) && n.Length > 4 && char.IsUpper(n[4])) n = n.Substring(4);
+            n = MapAccess.Pretty(n).Replace('.', ' ').Trim(' ', '_', '-');
+            while (n.Contains("  ")) n = n.Replace("  ", " ");
+            return n.Length == 0 ? n : char.ToUpperInvariant(n[0]) + n.Substring(1);
+        }
+
         private void Scan()
         {
             scanned = true;
             catalog.Clear();
-            GameObject[] all;
-            try
-            {
-                all = Resources.FindObjectsOfTypeAll<GameObject>();
-            }
-            catch
-            {
-                return;
-            }
             var skip = Excluded();
             var byName = new Dictionary<string, Spawnable>(StringComparer.OrdinalIgnoreCase);
-            foreach (var go in all)
+            foreach (var filter in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
             {
-                try
+                if (filter == null || filter.sharedMesh == null) continue;
+                var whole = filter.GetComponentInParent<LODGroup>();
+                var go = whole != null ? whole.gameObject : filter.gameObject;
+                if (go.hideFlags != HideFlags.None || skip.Contains(go.transform.root) || OwnedRoot(go.transform) != null) continue;
+                if (Internal(go.name) || go.GetComponentInParent<Canvas>() != null) continue;
+                var name = Tidy(go.name);
+                if (name.Length < 3) continue;
+                Spawnable seen;
+                if (byName.TryGetValue(name, out seen))
                 {
-                    if (go == null || ours.Contains(go) || go == clipboard) continue;
-                    if ((go.hideFlags & HideFlags.HideAndDontSave) == HideFlags.HideAndDontSave) continue;
-                    var prefab = !go.scene.IsValid();
-                    if (prefab)
-                    {
-                        if (go.transform.parent != null) continue;
-                    }
-                    else
-                    {
-                        if (!go.activeInHierarchy) continue;
-                        if (skip.Contains(go.transform.root)) continue;
-                        if (ours.Contains(go.transform.root.gameObject)) continue;
-                        var lod = go.GetComponent<LODGroup>() != null;
-                        var mesh = go.GetComponent<MeshFilter>() != null && go.GetComponentInParent<LODGroup>() == null;
-                        if (!lod && !mesh) continue;
-                        if (go.GetComponent<Terrain>() != null) continue;
-                        Spawnable seen;
-                        if (byName.TryGetValue(Clean(go.name), out seen))
-                        {
-                            seen.Count++;
-                            continue;
-                        }
-                    }
-                    if (go.GetComponentInChildren<Camera>(true) != null || go.GetComponentInChildren<Canvas>(true) != null) continue;
-                    if (!HasMesh(go)) continue;
-                    if (!prefab && !Sized(go)) continue;
-                    var name = Clean(go.name);
-                    if (name.Length < 2) continue;
-                    Spawnable e;
-                    if (!byName.TryGetValue(name, out e))
-                    {
-                        e = new Spawnable { Name = name, Source = go, Prefab = prefab };
-                        byName[name] = e;
-                    }
-                    else if (prefab && !e.Prefab)
-                    {
-                        e.Source = go;
-                        e.Prefab = true;
-                    }
-                    e.Count++;
+                    if (seen.Source != go) seen.Count++;
+                    continue;
                 }
-                catch
-                {
-                }
+                if (go.GetComponentInChildren<Collider>() == null || !HasMesh(go) || !Sized(go)) continue;
+                byName[name] = new Spawnable { Name = name, Source = go, Count = 1 };
             }
             catalog.AddRange(byName.Values.OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase));
-            Log.Info("Sandbox found " + catalog.Count + " spawnable props");
+        }
+
+        private static bool Needed(Component component)
+        {
+            foreach (var other in component.GetComponents<Component>())
+            {
+                if (other == null || other == component) continue;
+                foreach (RequireComponent rule in other.GetType().GetCustomAttributes(typeof(RequireComponent), true))
+                    foreach (var type in new[] { rule.m_Type0, rule.m_Type1, rule.m_Type2 })
+                        if (type != null && type.IsInstanceOfType(component)) return true;
+            }
+            return false;
+        }
+
+        private static GameObject Bare(Prop prop)
+        {
+            var shelf = new GameObject("More Sledders shelf");
+            shelf.SetActive(false);
+            var go = UnityEngine.Object.Instantiate(prop.Model, shelf.transform);
+            for (int pass = 0; pass < 4; pass++)
+            {
+                var left = false;
+                foreach (var c in go.GetComponentsInChildren<Component>(true))
+                {
+                    if (!(c is MonoBehaviour || c is Joint || c is Rigidbody || c is AudioSource || c is Camera)) continue;
+                    if (Needed(c)) left = true;
+                    else UnityEngine.Object.DestroyImmediate(c);
+                }
+                if (!left) break;
+            }
+            go.transform.SetParent(null, false);
+            if (prop.Stretch != Vector3.one) go.transform.localScale = prop.Stretch;
+            UnityEngine.Object.Destroy(shelf);
+            return go;
         }
 
         private static GameObject VisualCopy(GameObject source)
@@ -295,6 +321,13 @@ namespace MoreSledders
             return b;
         }
 
+        private static void Box(GameObject on, Mesh mesh)
+        {
+            var box = on.AddComponent<BoxCollider>();
+            box.center = mesh.bounds.center;
+            box.size = mesh.bounds.size;
+        }
+
         private void Physicalize(GameObject go, bool simulate)
         {
             if (go.GetComponentInChildren<Collider>() == null)
@@ -302,20 +335,22 @@ namespace MoreSledders
                 foreach (var f in go.GetComponentsInChildren<MeshFilter>())
                 {
                     if (f.sharedMesh == null) continue;
-                    if (f.sharedMesh.isReadable)
-                    {
-                        var mc = f.gameObject.AddComponent<MeshCollider>();
-                        mc.sharedMesh = f.sharedMesh;
-                        mc.convex = true;
-                    }
-                    else
-                    {
-                        var bc = f.gameObject.AddComponent<BoxCollider>();
-                        bc.center = f.sharedMesh.bounds.center;
-                        bc.size = f.sharedMesh.bounds.size;
-                    }
+                    if (f.sharedMesh.isReadable) f.gameObject.AddComponent<MeshCollider>().sharedMesh = f.sharedMesh;
+                    else Box(f.gameObject, f.sharedMesh);
                 }
             }
+            if (simulate)
+                foreach (var shell in go.GetComponentsInChildren<MeshCollider>())
+                {
+                    if (shell.convex || shell.sharedMesh == null) continue;
+                    if (shell.sharedMesh.isReadable) shell.convex = true;
+                    else
+                    {
+                        Box(shell.gameObject, shell.sharedMesh);
+                        UnityEngine.Object.Destroy(shell);
+                        shell.enabled = false;
+                    }
+                }
             var rb = go.GetComponent<Rigidbody>();
             if (rb == null) rb = go.AddComponent<Rigidbody>();
             var size = WorldBounds(go).size;
@@ -353,31 +388,33 @@ namespace MoreSledders
 
         private bool Aim(Camera cam, out RaycastHit hit)
         {
+            bool covered;
+            return Aim(cam, out hit, out covered);
+        }
+
+        private bool Aim(Camera cam, out RaycastHit hit, out bool covered)
+        {
+            covered = false;
             hit = new RaycastHit();
             RaycastHit[] hits;
-            try
-            {
-                hits = Physics.RaycastAll(cam.transform.position, cam.transform.forward, reach.Value, ~0, QueryTriggerInteraction.Ignore);
-            }
-            catch
-            {
-                return false;
-            }
+            hits = Physics.RaycastAll(cam.transform.position, cam.transform.forward, reach.Value, ~0, QueryTriggerInteraction.Ignore);
             if (hits == null || hits.Length == 0) return false;
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             foreach (var h in hits)
             {
-                if (Mine(h.collider)) continue;
+                if (Mine(h.collider))
+                {
+                    covered = true;
+                    continue;
+                }
                 hit = h;
                 return true;
             }
             return false;
         }
 
-        private GameObject OwnedRoot(Collider c)
+        private GameObject OwnedRoot(Transform t)
         {
-            if (c == null) return null;
-            var t = c.transform;
             while (t != null)
             {
                 if (ours.Contains(t.gameObject)) return t.gameObject;
@@ -392,79 +429,152 @@ namespace MoreSledders
             if (!Ready(out cam)) return null;
             RaycastHit hit;
             if (!Aim(cam, out hit)) return null;
-            return OwnedRoot(hit.collider);
+            return OwnedRoot(hit.collider.transform);
         }
 
-        private GameObject Place(GameObject template, string label)
+        private GameObject Place(GameObject template, Prop prop, string label)
         {
             Camera cam;
             if (!Ready(out cam)) return null;
             GameObject go;
             try
             {
-                go = ours.Contains(template) || template == clipboard ? UnityEngine.Object.Instantiate(template) : VisualCopy(template);
+                go = prop != null ? Bare(prop) : template == clipboard ? UnityEngine.Object.Instantiate(template) : VisualCopy(template);
             }
             catch (Exception e)
             {
-                Log.Warn("Spawn failed for " + label + ": " + e.Message);
+                Log.Warn("Could not spawn " + label + ": " + e);
                 Toasts.Show("Could not spawn " + label, Toasts.Kind.Error);
                 return null;
             }
             go.name = label;
             go.SetActive(true);
             RaycastHit hit;
-            var point = Aim(cam, out hit) ? hit.point : cam.transform.position + cam.transform.forward * Mathf.Min(12f, reach.Value);
-            var yaw = cam.transform.eulerAngles.y + 180f;
-            go.transform.position = point;
-            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * (template == clipboard ? template.transform.rotation : Quaternion.identity);
-            Vector3 ground;
-            if (Game.GroundAt(new Vector2(point.x, point.z), out ground) && ground.y > point.y - 50f && ground.y < point.y + 50f) point.y = Mathf.Max(point.y, ground.y);
+            bool covered;
+            var point = Aim(cam, out hit, out covered) ? hit.point : cam.transform.position + cam.transform.forward * Mathf.Min(12f, reach.Value);
+            var pasted = prop == null && template == clipboard;
+            var facing = Quaternion.Euler(0f, cam.transform.eulerAngles.y + (prop != null && prop.Group == "Ramps" ? 0f : 180f), 0f);
+            var upright = pasted ? template.transform.rotation : prop != null ? Quaternion.Euler(prop.Turn) * prop.Model.transform.rotation : Quaternion.identity;
+            go.transform.rotation = upright;
+            var corners = Corners(go);
+            go.transform.rotation = facing * upright;
             go.transform.position = point;
             var b = WorldBounds(go);
-            go.transform.position += Vector3.up * (point.y - b.min.y + 0.02f);
-            var back = cam.transform.position - go.transform.position;
-            back.y = 0f;
-            if (back.sqrMagnitude > 0.01f && b.extents.magnitude * 2f > back.magnitude) go.transform.position -= back.normalized * (b.extents.magnitude - back.magnitude * 0.5f);
-            Physicalize(go, physics.Value);
+            var ahead = Flat(cam.transform.forward);
+            var radius = new Vector2(b.extents.x, b.extents.z).magnitude;
+            var target = point;
+            if (covered && radius < 2f) target += Flat(cam.transform.right) * (radius + 1.5f);
+            var gap = Vector3.Dot(Flat(target - Game.Position, false), ahead);
+            if (gap < radius + 3f) target += ahead * (radius + 3f - gap);
+            var stands = pasted ? clipboardStill : prop != null && (prop.Group == "Buildings" || prop.Group == "Ramps" || prop.Group == "Foliage") || Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z)) > LooseLimit;
+            Physicalize(go, physics.Value && !stands);
+            if (stands) still.Add(go);
+            else snow.Add(go.GetComponent<Rigidbody>(), corners);
+            Settle(go, b, target, stands, hit.collider != null && Mathf.Abs(target.x - point.x) + Mathf.Abs(target.z - point.z) < 0.01f ? hit.point.y : float.NaN);
             spawned.Add(go);
             ours.Add(go);
             return go;
         }
 
+        private static Vector3[] Corners(GameObject go)
+        {
+            var b = WorldBounds(go);
+            var list = new Vector3[8];
+            for (int i = 0; i < 8; i++)
+                list[i] = go.transform.InverseTransformPoint(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f)));
+            return list;
+        }
+
+        private static Vector3 Flat(Vector3 v, bool unit = true)
+        {
+            v.y = 0f;
+            return !unit ? v : v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.forward;
+        }
+
+        private static void Settle(GameObject go, Bounds b, Vector3 target, bool stands, float surface)
+        {
+            var from = go.transform.position;
+            var low = float.MaxValue;
+            var high = float.MinValue;
+            for (int i = 0; i < 5; i++)
+            {
+                var x = i == 4 ? 0f : (i % 2 == 0 ? -0.8f : 0.8f) * b.extents.x;
+                var z = i == 4 ? 0f : (i < 2 ? -0.8f : 0.8f) * b.extents.z;
+                var at = new Vector2(target.x + b.center.x - from.x + x, target.z + b.center.z - from.z + z);
+                Vector3 ground;
+                if (!Game.GroundAt(at, out ground)) continue;
+                var snow = Game.SnowTop(at.x, at.y);
+                var top = float.IsNaN(snow) ? ground.y : Mathf.Max(ground.y, snow);
+                low = Mathf.Min(low, top);
+                high = stands ? Mathf.Max(high, top) : top;
+            }
+            if (low == float.MaxValue) low = high = target.y;
+            var y = stands ? Mathf.Max(low, high - b.size.y * 0.3f) : high;
+            if (!float.IsNaN(surface) && surface > high + 0.5f) y = surface + 0.02f;
+            go.transform.position = new Vector3(target.x, y + from.y - b.min.y, target.z);
+            var rb = go.GetComponent<Rigidbody>();
+            rb.maxDepenetrationVelocity = 2f;
+            rb.position = go.transform.position;
+        }
+
         private void Spawn(Spawnable e)
         {
-            if (e == null || e.Source == null)
+            if (e.Source == null)
             {
-                Toasts.Show("That prop is gone, rescan", Toasts.Kind.Error);
+                Scan();
+                Toasts.Show(e.Name + " is not on the map any more", Toasts.Kind.Error);
                 return;
             }
-            if (Place(e.Source, e.Name) != null) Toasts.Show("Spawned " + e.Name);
+            Place(e.Source, null, e.Name);
+        }
+
+        private void Spawn(Prop prop)
+        {
+            Camera cam;
+            if (!Ready(out cam)) return;
+            waiting = prop;
+            PropCatalog.Load(prop, done =>
+            {
+                if (waiting != done) return;
+                waiting = null;
+                if (done.Model == null) Toasts.Show("The game could not load " + done.Name, Toasts.Kind.Error);
+                else Place(null, done, done.Name);
+            });
         }
 
         private void CreateByName(string name)
         {
             if (string.IsNullOrEmpty(name))
             {
-                Toasts.Show("ent_create needs a name", Toasts.Kind.Error);
+                ConCommands.Warn("ent_create needs a name, ent_list shows them");
+                return;
+            }
+            var prop = PropCatalog.Find(name);
+            if (prop != null)
+            {
+                Spawn(prop);
                 return;
             }
             if (!scanned) Scan();
-            var e = catalog.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
-                ?? catalog.FirstOrDefault(c => c.Name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0);
-            if (e == null)
-            {
-                Toasts.Show("No prop matches " + name, Toasts.Kind.Error);
-                return;
-            }
-            Spawn(e);
+            var e = catalog.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)) ?? catalog.FirstOrDefault(c => PropCatalog.Matches(c.Name, name));
+            if (e == null) ConCommands.Warn("No prop matches " + name + ", ent_list shows them");
+            else Spawn(e);
         }
 
         private void ListAll(string filter)
         {
-            if (!scanned) Scan();
-            var list = Filtered(filter).Select(e => e.Name).ToList();
-            if (list.Count == 0) ConCommands.Print(catalog.Count == 0 ? "Nothing spawnable found. Load into a map first" : "No prop matches " + filter);
-            else ConCommands.Print(list.Count + " props: " + string.Join(", ", list.ToArray()));
+            PropCatalog.Read();
+            if (!scanned && Game.HasSled) Scan();
+            var found = 0;
+            foreach (var g in PropCatalog.Groups)
+            {
+                var names = PropCatalog.All.Where(p => p.Group == g && PropCatalog.Matches(p.Name + " " + g, filter)).Select(p => p.Name).ToArray();
+                if (names.Length > 0) ConCommands.Print(g + ": " + string.Join(", ", names));
+                found += names.Length;
+            }
+            var here = catalog.Where(e => PropCatalog.Matches(e.Name, filter)).Select(e => e.Name).ToArray();
+            if (here.Length > 0) ConCommands.Print(OnMap + ": " + string.Join(", ", here));
+            if (found + here.Length == 0) ConCommands.Print(string.IsNullOrEmpty(filter) ? "Load into a map first" : "No prop matches " + filter);
         }
 
         private void Remove(GameObject go)
@@ -473,6 +583,7 @@ namespace MoreSledders
             if (held != null && held.gameObject == go) held = null;
             spawned.Remove(go);
             ours.Remove(go);
+            still.Remove(go);
             UnityEngine.Object.Destroy(go);
         }
 
@@ -534,6 +645,7 @@ namespace MoreSledders
             var yaw = cam != null ? cam.transform.eulerAngles.y : 0f;
             clipboard.transform.rotation = Quaternion.Inverse(Quaternion.Euler(0f, yaw + 180f, 0f)) * go.transform.rotation;
             clipboardName = go.name;
+            clipboardStill = still.Contains(go);
             UnityEngine.Object.DontDestroyOnLoad(clipboard);
             Toasts.Show("Copied " + clipboardName);
         }
@@ -545,7 +657,7 @@ namespace MoreSledders
                 Toasts.Show("Copy a prop first", Toasts.Kind.Error);
                 return;
             }
-            var go = Place(clipboard, clipboardName);
+            var go = Place(clipboard, null, clipboardName);
             if (go != null) Toasts.Show("Pasted " + clipboardName);
         }
 
@@ -556,7 +668,7 @@ namespace MoreSledders
             if (cam == null || !Game.HasSled) return;
             RaycastHit hit;
             if (!Aim(cam, out hit)) return;
-            var owned = OwnedRoot(hit.collider);
+            var owned = OwnedRoot(hit.collider.transform);
             Rigidbody rb = owned != null ? owned.GetComponent<Rigidbody>() : hit.rigidbody;
             if (rb == null) return;
             if (owned == null)
@@ -575,6 +687,7 @@ namespace MoreSledders
             heldWasKinematic = rb.isKinematic;
             heldWasGravity = rb.useGravity;
             frozenLoose.Remove(rb);
+            if (owned != null && still.Contains(owned)) return;
             rb.isKinematic = false;
             rb.useGravity = false;
             rb.WakeUp();
@@ -585,6 +698,7 @@ namespace MoreSledders
             if (held == null) return;
             var rb = held;
             held = null;
+            if (heldIsOurs && still.Contains(rb.gameObject)) return;
             rb.useGravity = heldWasGravity;
             if (freeze)
             {
@@ -633,9 +747,10 @@ namespace MoreSledders
 
         public override void OnFixedUpdate()
         {
+            snow.Step(Time.fixedDeltaTime);
             if (held == null) return;
             var cam = Camera.main;
-            if (cam == null || held.isKinematic)
+            if (cam == null || (held.isKinematic && !still.Contains(held.gameObject)))
             {
                 held = null;
                 return;
@@ -644,6 +759,12 @@ namespace MoreSledders
             var wantRot = yaw * heldRotation;
             var target = cam.transform.position + cam.transform.forward * heldDistance;
             var grip = held.position + wantRot * Vector3.Scale(heldOffset, held.transform.lossyScale);
+            if (held.isKinematic)
+            {
+                held.MovePosition(held.position + (target - grip) * 0.35f);
+                held.MoveRotation(Quaternion.Slerp(held.rotation, wantRot, 0.35f));
+                return;
+            }
             var v = (target - grip) / Time.fixedDeltaTime * 0.35f;
             held.linearVelocity = Vector3.ClampMagnitude(v, 120f);
             var delta = wantRot * Quaternion.Inverse(held.rotation);
@@ -654,13 +775,6 @@ namespace MoreSledders
             held.angularVelocity = Mathf.Abs(angle) > 0.1f && !float.IsNaN(axis.x) ? axis * (angle * Mathf.Deg2Rad / Time.fixedDeltaTime * 0.35f) : Vector3.zero;
         }
 
-        private IEnumerable<Spawnable> Filtered(string filter)
-        {
-            if (string.IsNullOrEmpty(filter)) return catalog;
-            var words = filter.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            return catalog.Where(e => words.All(w => e.Name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0));
-        }
-
         private static string Bind(Pref<Key> k)
         {
             return k.Value == Key.None ? "unbound" : Keys.Name(k.Value);
@@ -669,34 +783,29 @@ namespace MoreSledders
         public override void OnMenu(Page p)
         {
             Prune();
-            p.Note("Spawned props, the physgun and frozen objects only exist on your screen. Other riders do not see them, and a map change clears them.");
-
-            p.Section("Spawn", scanned ? catalog.Count + " props found" : null);
-            if (!scanned && Game.HasSled && !p.Searching) Scan();
-            if (!Game.HasSled)
-            {
-                p.Note("Load into a map and the props from it show up here.");
-            }
-            query = p.TextField("Search", query, "rock, tree, cabin, sign");
+            p.Section("Props", spawned.Count > 0 ? spawned.Count + " out" : null);
+            if (!Game.HasSled) p.Note("Load into a map to spawn props.");
+            var act = p.Buttons("Undo", "Clean up");
+            if (act == 0) Undo();
+            else if (act == 1) CleanUp();
             p.Toggle(physics);
-            var act = p.Buttons("Rescan", "Undo", "Clean up");
-            if (act == 0) { Scan(); Toasts.Show(catalog.Count + " props found"); }
-            else if (act == 1) Undo();
-            else if (act == 2) CleanUp();
-            var list = Filtered(query).ToList();
-            var shown = 0;
-            foreach (var e in list)
-            {
-                if (shown >= 60) break;
-                shown++;
-                var sub = e.Prefab ? "Loaded prefab" : e.Count == 1 ? "1 in this map" : e.Count + " in this map";
-                if (p.Item(e.Name, sub, "Spawn") == 0) Spawn(e);
-            }
-            if (list.Count > shown) p.Note((list.Count - shown) + " more, narrow the search.");
-            if (scanned && list.Count == 0) p.Note(catalog.Count == 0 ? "Nothing spawnable found yet. Rescan once the map has loaded." : "Nothing matches that search.");
+            query = p.TextField("Search", query, "rock, ramp, truck").Trim();
+            var listed = PropCatalog.Read();
+            if (!scanned && Game.HasSled && !p.Searching) Scan();
+            if (groups.Length != PropCatalog.Groups.Count + 1) groups = PropCatalog.Groups.Concat(new[] { OnMap }).ToArray();
+            if (Array.IndexOf(groups, group.Value) < 0 && listed) group.Value = groups[0];
+            if (query.Length == 0) group.Value = p.Choice("Group", group.Value, groups);
+            var shown = PropCatalog.All.Where(e => query.Length == 0 ? e.Group == group.Value : PropCatalog.Matches(e.Name + " " + e.Group, query)).ToList();
+            var tile = p.Tiles(3, shown.Count, i => shown[i].Name, i => shown[i].Photo, i => shown[i].Loading);
+            if (tile >= 0) Spawn(shown[tile]);
+            var here = query.Length > 0 || group.Value == OnMap ? catalog.Where(e => PropCatalog.Matches(e.Name, query)).ToList() : new List<Spawnable>();
+            foreach (var e in here)
+                if (p.Item(e.Name, null, "Spawn") == 0) Spawn(e);
+            if (query.Length > 0 && shown.Count + here.Count == 0) p.Note("No prop matches " + query + ".");
+            if (query.Length == 0 && group.Value == OnMap && scanned && here.Count == 0) p.Note("Nothing here can be copied.");
 
-            p.Section("Tools", spawned.Count > 0 ? spawned.Count + " out" : null);
-            p.Note("Hold " + Bind(grabKey) + " on a prop to carry it. Scroll pulls it closer or pushes it away, right click freezes it in place, letting go throws it. Works on your props and loose game objects, never on sleds.");
+            p.Section("Physgun");
+            p.Note("Hold " + Bind(grabKey) + " on a prop to carry it. Scroll pulls it closer or pushes it away, right click freezes it in place, letting go throws it. Only you see your props.");
             var c = GameBinds.Conflict(grabKey.Value);
             if (c != null) p.Note("Physgun key: " + c + ". Pick another key below.", true);
             p.Keybind(grabKey);

@@ -26,7 +26,6 @@ namespace MoreSledders
         private Pref<PadButton> yeetPad, backflipPad, rollPad, beybladePad, missilePad, slowPad;
         private Pref<float> rewindSeconds, rewindSpeed;
         private Pref<bool> stunts, speedHud;
-        private Pref<string> hudCorner;
         private Pref<Key> rewindKey, freezeKey, markerKey;
         private Pref<PadButton> rewindPad, freezePad;
 
@@ -52,11 +51,9 @@ namespace MoreSledders
         private Vector3 takeoff, airTurn;
         private Quaternion airLast;
         private float bestAir, topSpeed, bestDistance;
+        private bool airHelped;
         private string popup;
         private string[] popupLines = new string[0];
-        private float speedAt = -10f;
-        private string speedText = "";
-        private string speedLine = "";
         private float tagsAt = -10f;
         private readonly Dictionary<Component, string> tagDistance = new Dictionary<Component, string>();
         private float popupAt = -10f;
@@ -64,8 +61,10 @@ namespace MoreSledders
 
         private bool tricking;
         private Vector3 trickAxis;
-        private float trickTurned, trickTarget, trickEnds;
-        private Quaternion trickLast;
+        private float trickClock, trickLength, trickOff;
+        private int trickLanded;
+        private Quaternion trickFrom, trickLevel;
+        private Vector3 trickSpeed;
 
         private RemotePlayer stuck, pendingStick;
         private StickMode stickMode;
@@ -87,8 +86,8 @@ namespace MoreSledders
             yeetLift = Prefs.Slider("yeet_lift", 0.35f, 0f, 1.5f, "Yeet upward angle", "0.00", "How much of the yeet goes up instead of forward");
             yeetTumble = Prefs.Toggle("yeet_tumble", true, "Tumble when yeeted");
             trickTime = Prefs.Slider("trick_time", 0.8f, 0.25f, 2f, "Trick rotation time", "0.00", "Seconds for one full flip");
-            trickHop = Prefs.Slider("trick_hop", 8f, 0f, 30f, "Trick pop", "0", "Upward kick at the start of a trick");
-            beyblade = Prefs.Toggle("beyblade", false, "Beyblade", "Spins the sled flat while you keep driving");
+            trickHop = Prefs.Slider("trick_hop", 8f, 0f, 30f, "Trick pop", "0", "Upward kick at the start of a trick. It goes higher by itself when the trick needs more air");
+            beyblade = Prefs.Session(Prefs.Toggle("beyblade", false, "Beyblade", "Spins the sled flat while you keep driving"));
             spinRate = Prefs.Slider("spin_rate", 3f, 0.5f, 15f, "Spin speed", "0.0", null);
             bouncy = Prefs.Toggle("bouncy", false, "Bouncy sled", "Hard hits bounce you back off terrain, trees, rocks and landings");
             bounciness = Prefs.Slider("bounciness", 0.9f, 0.2f, 3f, "Bounciness", "0.00", "1 is a perfect bounce, above 1 gains speed every hit");
@@ -120,8 +119,7 @@ namespace MoreSledders
             rewindSeconds = Prefs.Slider("rewind_seconds", 10f, 2f, 30f, "Rewind memory", "0", "How far back you can go");
             rewindSpeed = Prefs.Slider("rewind_speed", 1.5f, 0.5f, 4f, "Rewind speed", "0.0");
             stunts = Prefs.Toggle("stunts", false, "Stunt tracker", "Pops up your airtime, jump distance and flips every time you land");
-            speedHud = Prefs.Toggle("speed_hud", false, "Speed and airtime readout");
-            hudCorner = Prefs.Choice("hud_corner", "Bottom left", new[] { "Bottom left", "Top left", "Top right" }, "Readout position");
+            speedHud = Prefs.Toggle("speed_hud", false, "Airtime and top speed", "How long you are in the air, your best jump and your top speed this session");
             rewindKey = Prefs.Keybind("key_rewind_hold", Key.F5, "Rewind (hold)");
             freezeKey = Prefs.Keybind("key_freeze", Key.None, "Freeze in place");
             markerKey = Prefs.Keybind("key_marker", Key.None, "Missile to map marker");
@@ -137,7 +135,7 @@ namespace MoreSledders
             history.Clear();
             Unstick(false);
             SetSlow(false);
-            tricking = false;
+            EndTrick(0f);
             hasLast = false;
         }
 
@@ -158,7 +156,7 @@ namespace MoreSledders
             gravityBackup.Clear();
             colliderBackup.Clear();
             stuck = null;
-            tricking = false;
+            EndTrick(0f);
             hasLast = false;
         }
 
@@ -179,10 +177,7 @@ namespace MoreSledders
             if (Keys.Pressed(missileKey.Value) || Pad.Pressed(missilePad.Value)) Missile(Game.Players.FirstOrDefault());
             if (Keys.Pressed(unstickKey.Value) && stuck != null) Unstick(true);
             if (Keys.Pressed(beybladeKey.Value) || Pad.Pressed(beybladePad.Value))
-            {
                 beyblade.Value = !beyblade.Value;
-                Toasts.Show(beyblade.Value ? "Beyblade on" : "Beyblade off");
-            }
         }
 
         private static IEnumerable<Rigidbody> Live()
@@ -193,13 +188,13 @@ namespace MoreSledders
 
         private static void AddVelocity(Vector3 delta)
         {
-            Game.MarkImpulse();
+            Motion.Pushed();
             foreach (var rb in Live()) rb.linearVelocity += delta;
         }
 
         private static void SetVelocity(Vector3 v)
         {
-            Game.MarkImpulse();
+            Motion.Pushed();
             foreach (var rb in Live()) rb.linearVelocity = v;
         }
 
@@ -233,16 +228,64 @@ namespace MoreSledders
 
         private void Trick(Vector3 localAxis)
         {
-            if (stuck != null || Busy()) return;
+            if (stuck != null || tricking || rewinding || pinned.Count > 0) return;
+            if (Busy())
+            {
+                Toasts.Show("No tricks while you are flying");
+                return;
+            }
+            if (Rider.Off)
+            {
+                Toasts.Show("Get back on the sled first", Toasts.Kind.Error);
+                return;
+            }
             var main = Game.Body;
-            if (main == null) return;
+            if (main == null || main.isKinematic) return;
             tricking = true;
             trickAxis = localAxis;
-            trickTurned = 0f;
-            trickTarget = 360f;
-            trickLast = main.rotation;
-            trickEnds = Time.time + trickTime.Value * 3f + 1f;
-            if (trickHop.Value > 0.01f) AddVelocity(Vector3.up * trickHop.Value);
+            trickClock = 0f;
+            trickOff = 0f;
+            trickLanded = 0;
+            trickLength = trickTime.Value;
+            trickFrom = main.rotation;
+            var ahead = Vector3.ProjectOnPlane(main.rotation * Vector3.forward, Vector3.up);
+            if (ahead.sqrMagnitude < 0.04f) ahead = Vector3.ProjectOnPlane(main.linearVelocity, Vector3.up);
+            trickLevel = Quaternion.LookRotation(ahead.sqrMagnitude < 0.04f ? Vector3.forward : ahead.normalized, Vector3.up);
+            Rider.Hold("trick", true);
+            var pull = Mathf.Abs(Physics.gravity.y) * SledCheats.GravityScale;
+            var need = trickLength + 0.35f;
+            RaycastHit below;
+            var height = Below(main.position, 200f, out below) ? Mathf.Max(0f, below.distance - 1f) : 200f;
+            trickSpeed = main.linearVelocity;
+            var rise = trickSpeed.y;
+            if (height < 1.5f) rise = Mathf.Max(rise, 0f) + trickHop.Value;
+            trickSpeed.y = Mathf.Min(Mathf.Max(rise, pull * need / 2f + 1.5f - height / need), Mathf.Max(rise, 45f));
+            Motion.Pushed();
+        }
+
+        private void EndTrick(float grace)
+        {
+            if (!tricking) return;
+            tricking = false;
+            Rider.Grace(grace);
+            Rider.Hold("trick", false);
+        }
+
+        private static bool Below(Vector3 from, float reach, out RaycastHit best)
+        {
+            best = default(RaycastHit);
+            var count = Physics.RaycastNonAlloc(from + Vector3.up, Vector3.down, groundHits, reach + 1f, ~0, QueryTriggerInteraction.Ignore);
+            var bodies = Game.Bodies;
+            var found = false;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = groundHits[i];
+                if (hit.collider == null || (hit.rigidbody != null && bodies.Contains(hit.rigidbody))) continue;
+                if (found && hit.distance >= best.distance) continue;
+                best = hit;
+                found = true;
+            }
+            return found;
         }
 
         private void Missile(RemotePlayer target)
@@ -307,7 +350,7 @@ namespace MoreSledders
                 rb.isKinematic = true;
                 pinned.Add(rb);
             }
-            Game.MarkImpulse();
+            Motion.Pushed();
             Toasts.Show("Frozen in place");
         }
 
@@ -315,7 +358,7 @@ namespace MoreSledders
         {
             foreach (var rb in pinned)
                 if (rb != null) rb.isKinematic = false;
-            if (pinned.Count > 0) Game.MarkImpulse();
+            if (pinned.Count > 0) Motion.Pushed();
             pinned.Clear();
         }
 
@@ -326,7 +369,7 @@ namespace MoreSledders
             {
                 rewinding = true;
                 rewindCarry = 0f;
-                tricking = false;
+                EndTrick(0f);
             }
             if (rewinding && (!wantRewind || history.Count == 0))
             {
@@ -341,7 +384,7 @@ namespace MoreSledders
                     }
                 if (history.Count == 0) Toasts.Show("That's as far back as it goes");
                 rewindLast = null;
-                Game.MarkImpulse();
+                Motion.Pushed();
                 hasLast = false;
                 return true;
             }
@@ -371,7 +414,7 @@ namespace MoreSledders
                         rb.angularVelocity = Vector3.zero;
                     }
                 }
-                Game.MarkImpulse();
+                Motion.Pushed();
                 hasLast = false;
                 airborne = false;
                 return true;
@@ -421,39 +464,18 @@ namespace MoreSledders
             history.Clear();
         }
 
-        private bool Grounded(Rigidbody main)
-        {
-            int count;
-            try
-            {
-                count = Physics.RaycastNonAlloc(main.position + Vector3.up * 0.5f, Vector3.down, groundHits, 3f, ~0, QueryTriggerInteraction.Ignore);
-            }
-            catch
-            {
-                return true;
-            }
-            var bodies = Game.Bodies;
-            for (int i = 0; i < count; i++)
-            {
-                var h = groundHits[i];
-                var rb = h.collider != null ? h.collider.attachedRigidbody : null;
-                if (rb != null && bodies.Contains(rb)) continue;
-                if (h.distance < 2.2f) return true;
-            }
-            return false;
-        }
-
         private void StepStunts(Rigidbody main, float dt)
         {
-            topSpeed = Mathf.Max(topSpeed, main.linearVelocity.magnitude);
             if (!stunts.Value && !speedHud.Value) return;
-            var grounded = Grounded(main);
+            var grounded = !Motion.Airborne;
+            if (!Motion.Helped) topSpeed = Mathf.Max(topSpeed, main.linearVelocity.magnitude);
             if (!airborne)
             {
                 airFrames = grounded ? 0 : airFrames + 1;
                 if (airFrames >= 5)
                 {
                     airborne = true;
+                    airHelped = Motion.Helped;
                     groundFrames = 0;
                     airStart = Time.time - airFrames * dt;
                     takeoff = main.position;
@@ -462,6 +484,7 @@ namespace MoreSledders
                 }
                 return;
             }
+            if (Motion.Helped) airHelped = true;
             var delta = Quaternion.Inverse(airLast) * main.rotation;
             airLast = main.rotation;
             float angle;
@@ -473,7 +496,7 @@ namespace MoreSledders
             if (groundFrames < 3) return;
             airborne = false;
             airFrames = 0;
-            Land(Time.time - airStart - groundFrames * dt, main.position);
+            if (Motion.LastCarried < airStart - 0.3f) Land(Time.time - airStart - groundFrames * dt, main.position);
         }
 
         private static int Turns(float degrees)
@@ -491,10 +514,18 @@ namespace MoreSledders
             if (rolls > 0) parts.Add("Barrel roll" + (rolls > 1 ? " x" + rolls : ""));
             var spins = Turns(airTurn.y);
             if (spins > 0) parts.Add((spins * 360) + " spin");
-            popupBest = air > bestAir + 0.05f && air >= 1f;
-            bestAir = Mathf.Max(bestAir, air);
-            bestDistance = Mathf.Max(bestDistance, dist);
+            popupBest = !airHelped && air > bestAir + 0.05f && air >= 1f;
+            if (!airHelped)
+            {
+                bestAir = Mathf.Max(bestAir, air);
+                bestDistance = Mathf.Max(bestDistance, dist);
+            }
             if (!stunts.Value || (air < 0.9f && parts.Count == 0)) return;
+            if (RideCheats.Scoring)
+            {
+                if (dist >= 5f) RideCheats.Remark(Mathf.RoundToInt(dist) + " m jump" + (popupBest ? ", your longest airtime yet" : ""));
+                return;
+            }
             var head = air.ToString("0.0") + "s air   " + Mathf.RoundToInt(dist) + " m";
             popup = parts.Count == 0 ? head : string.Join("  +  ", parts.ToArray()) + "\n" + head;
             popupLines = popup.Split('\n');
@@ -539,7 +570,7 @@ namespace MoreSledders
             stickMode = mode;
             stuckSeen = false;
             stuckVelocity = Vector3.zero;
-            tricking = false;
+            EndTrick(0f);
             var what = mode == StickMode.Orbit ? "Orbiting " : mode == StickMode.Hat ? "Riding on " : "Shadowing ";
             Toasts.Show(what + p.Name, Toasts.Kind.Good);
         }
@@ -565,7 +596,6 @@ namespace MoreSledders
             if (on == slow) return;
             Timescale.Slow = on ? slowScale.Value : 1f;
             slow = on;
-            Toasts.Show(on ? "Slow motion, only on your game" : "Normal speed");
         }
 
         public override void OnFixedUpdate()
@@ -574,11 +604,19 @@ namespace MoreSledders
             if (!Game.HasSled || main == null || main.isKinematic)
             {
                 hasLast = false;
+                airborne = false;
+                airFrames = 0;
+                EndTrick(0f);
                 return;
             }
             var dt = Time.fixedDeltaTime;
             if (StepRewind(dt)) return;
-            StepStunts(main, dt);
+            if (Busy())
+            {
+                airborne = false;
+                airFrames = 0;
+            }
+            else StepStunts(main, dt);
             if (pendingStick != null && !Busy()) Stick(pendingStick, stickMode);
             if (stuck != null)
             {
@@ -588,12 +626,12 @@ namespace MoreSledders
             }
             if (Busy())
             {
-                tricking = false;
+                EndTrick(0f);
                 hasLast = false;
                 return;
             }
             if (tricking) StepTrick(main, dt);
-            if (beyblade.Value) StepSpin(main);
+            else if (beyblade.Value) StepSpin(main);
             if (bouncy.Value) StepBounce(main, dt);
             if (bumper.Value) StepBumper(main);
             lastVelocity = main.linearVelocity;
@@ -609,27 +647,35 @@ namespace MoreSledders
 
         private void StepTrick(Rigidbody main, float dt)
         {
-            var axis = main.rotation * trickAxis;
-            var delta = main.rotation * Quaternion.Inverse(trickLast);
-            trickLast = main.rotation;
-            float angle;
-            Vector3 around;
-            delta.ToAngleAxis(out angle, out around);
-            if (angle > 180f) angle -= 360f;
-            if (!float.IsNaN(around.x)) trickTurned += angle * Vector3.Dot(around, axis);
-            var left = trickTarget - trickTurned;
-            if (left <= 2f || Time.time > trickEnds)
+            trickClock += dt;
+            var u = Mathf.Clamp01((trickClock + dt) / trickLength);
+            var turned = u * u * (3f - 2f * u);
+            if (u < 1f)
             {
-                tricking = false;
-                main.angularVelocity -= axis * Vector3.Dot(main.angularVelocity, axis);
-                MatchSpin(main);
+                if (trickClock > dt * 2f && (main.linearVelocity - trickSpeed).magnitude > 7f) trickOff += dt;
+                if (trickOff > 0.08f)
+                {
+                    EndTrick(0.2f);
+                    return;
+                }
+                var goal = Quaternion.Slerp(trickFrom, trickLevel, turned) * Quaternion.AngleAxis(360f * turned, trickAxis);
+                trickSpeed += Physics.gravity * (SledCheats.GravityScale * dt);
+                Motion.Turn(main, goal, 0.9f / dt, 40f);
+                Motion.Carry(main, trickSpeed);
                 return;
             }
-            var rate = 360f / trickTime.Value * Mathf.Deg2Rad;
-            rate = Mathf.Min(rate, left * Mathf.Deg2Rad / dt);
-            var av = main.angularVelocity;
-            main.angularVelocity = av - axis * Vector3.Dot(av, axis) + axis * rate;
-            MatchSpin(main);
+            RaycastHit below;
+            var up = Below(main.position, 4f, out below) ? Vector3.Slerp(below.normal, Vector3.up, Mathf.InverseLerp(1.5f, 4f, below.distance)) : Vector3.up;
+            if (up.y < 0.4f) up = Vector3.up;
+            if (!Motion.Airborne) trickLanded++;
+            if (trickLanded > 25 || trickClock > trickLength + 8f)
+            {
+                EndTrick(1f);
+                return;
+            }
+            var speed = main.linearVelocity;
+            Motion.Turn(main, Quaternion.LookRotation(Vector3.ProjectOnPlane(trickLevel * Vector3.forward, up).normalized, up), trickLanded == 0 ? 14f : 8f, 12f);
+            Motion.Carry(main, speed);
         }
 
         private void StepSpin(Rigidbody main)
@@ -642,7 +688,7 @@ namespace MoreSledders
 
         private void StepBounce(Rigidbody main, float dt)
         {
-            if (!hasLast || Time.time < bounceReady || Time.time - Game.LastImpulse < 0.15f || Game.TeleportPending) return;
+            if (!hasLast || Time.time < bounceReady || Time.time - Mathf.Max(Motion.LastPush, Motion.LastCarried) < 0.15f || Game.TeleportPending) return;
             var expected = lastPosition + lastVelocity * dt;
             if ((main.position - expected).magnitude > 3f) return;
             var dv = main.linearVelocity - lastVelocity;
@@ -747,87 +793,42 @@ namespace MoreSledders
             MatchSpin(main);
         }
 
-        public override void OnGUI()
+        public override void OnHud(Hud hud)
         {
-            if (!Draw.Repaint) return;
-            if (tags.Value && !Toasts.Muted) DrawTags();
-            if (!Toasts.Muted)
+            if (rewinding) hud.Status("Rewinding", (history.Count * Time.fixedDeltaTime).ToString("0.0") + " s left");
+            else if (pinned.Count > 0) hud.Status("Frozen", freezeKey.Value == Key.None ? null : Keys.Name(freezeKey.Value) + " to let go");
+            if (stuck != null)
             {
-                if (speedHud.Value && Game.HasSled && !Menu.IsOpen) DrawSpeed();
-                DrawPopup();
-                if (rewinding) DrawBanner("REWINDING", Mathf.RoundToInt(history.Count * Time.fixedDeltaTime * 10f) / 10f + "s left");
-                else if (pinned.Count > 0 && !Menu.IsOpen) DrawBanner("FROZEN", Keys.Name(freezeKey.Value) + " to let go");
+                var what = stickMode == StickMode.Orbit ? "Orbiting" : stickMode == StickMode.Hat ? "On top of" : "Shadowing";
+                hud.Status(what + " " + stuck.Name, unstickKey.Value != Key.None ? Keys.Name(unstickKey.Value) + " or Yeet to let go" : "Yeet to let go");
             }
-            if (stuck != null && !Menu.IsOpen && !Toasts.Muted)
+            if (beyblade.Value) hud.Status("Beyblade", beybladeKey.Value == Key.None ? null : Keys.Name(beybladeKey.Value) + " to stop");
+            if (slow) hud.Status("Slow motion", Mathf.RoundToInt(slowScale.Value * 100f) + "%");
+            if (speedHud.Value)
             {
-                var what = stickMode == StickMode.Orbit ? "ORBITING  " : stickMode == StickMode.Hat ? "ON TOP OF  " : "SHADOWING  ";
-                var text = what + stuck.Name;
-                var hint = unstickKey.Value != Key.None ? Keys.Name(unstickKey.Value) + " or yeet to let go" : "yeet to let go";
-                var w = Mathf.Max(Draw.Width(text, 14, true), Draw.Width(hint, 12)) + Draw.S(40);
-                var r = new Rect((Screen.width - w) / 2f, Draw.S(22), w, Draw.S(50));
-                Draw.Box(r, Theme.Fade(Theme.Window, 0.8f), Draw.S(14));
-                Draw.Circle(new Vector2(r.x + Draw.S(16), r.y + Draw.S(17)), Draw.S(4), Theme.Accent);
-                Draw.Text(new Rect(r.x + Draw.S(26), r.y + Draw.S(4), w, Draw.S(26)), text, 14, Theme.Text, Anchor.Left, true);
-                Draw.Text(new Rect(r.x + Draw.S(26), r.y + Draw.S(24), w, Draw.S(22)), hint, 12, Theme.Muted);
+                hud.Readout("air", "Airtime", (airborne ? (Time.time - airStart).ToString("0.0") : "0.0") + " s", airborne);
+                hud.Readout("best", "Longest", bestAir.ToString("0.0") + " s");
+                hud.Readout("top", "Top speed", Mathf.RoundToInt(topSpeed * 3.6f) + " km/h");
             }
+            if (tags.Value) DrawTags();
+            if (Time.unscaledTime - popupAt < 2.8f && !string.IsNullOrEmpty(popup)) hud.Panel(HudSpot.Top, Draw.S(620), Draw.S(popupLines.Length > 1 ? 88 : 60), DrawPopup);
         }
 
-        private void DrawBanner(string title, string sub)
-        {
-            var w = Mathf.Max(Draw.Width(title, 14, true), Draw.Width(sub, 12)) + Draw.S(44);
-            var r = new Rect((Screen.width - w) / 2f, Draw.S(22), w, Draw.S(50));
-            Draw.Box(r, Theme.Fade(Theme.Window, 0.82f), Draw.S(14));
-            Draw.Circle(new Vector2(r.x + Draw.S(17), r.y + Draw.S(17)), Draw.S(4), Theme.Accent);
-            Draw.Text(new Rect(r.x + Draw.S(28), r.y + Draw.S(5), w, Draw.S(24)), title, 14, Theme.Text, Anchor.Left, true);
-            Draw.Text(new Rect(r.x + Draw.S(28), r.y + Draw.S(25), w, Draw.S(20)), sub, 12, Theme.Muted);
-        }
-
-        private void DrawSpeed()
-        {
-            var main = Game.Body;
-            if (main == null) return;
-            if (Time.unscaledTime - speedAt > 0.1f)
-            {
-                speedAt = Time.unscaledTime;
-                speedText = Mathf.RoundToInt(main.linearVelocity.magnitude * 3.6f).ToString();
-                var air = airborne ? (Time.time - airStart).ToString("0.0") + "s air" : "grounded";
-                speedLine = air + "   best " + bestAir.ToString("0.0") + "s   top " + Mathf.RoundToInt(topSpeed * 3.6f);
-            }
-            var kmh = speedText;
-            var line = speedLine;
-            var w = Mathf.Max(Draw.Width(kmh, 30, true) + Draw.Width("km/h", 13) + Draw.S(10), Draw.Width(line, 12)) + Draw.S(32);
-            var h = Draw.S(66);
-            var m = Draw.S(24);
-            float x = hudCorner.Value == "Top right" ? Screen.width - w - m : m;
-            float y = hudCorner.Value == "Bottom left" ? Screen.height - h - m : m;
-            var r = new Rect(x, y, w, h);
-            Draw.Box(r, Theme.Fade(Theme.Window, 0.8f), Draw.S(12));
-            var nw = Draw.Width(kmh, 30, true);
-            Draw.Text(new Rect(r.x + Draw.S(16), r.y + Draw.S(6), nw + 4, Draw.S(36)), kmh, 30, Theme.Text, Anchor.Left, true);
-            Draw.Text(new Rect(r.x + Draw.S(20) + nw, r.y + Draw.S(14), Draw.S(60), Draw.S(24)), "km/h", 13, Theme.Muted);
-            Draw.Text(new Rect(r.x + Draw.S(16), r.y + Draw.S(40), w, Draw.S(18)), line, 12, airborne ? Theme.Accent : Theme.Faint);
-        }
-
-        private void DrawPopup()
+        private void DrawPopup(Rect r)
         {
             var age = Time.unscaledTime - popupAt;
-            if (string.IsNullOrEmpty(popup) || age > 2.8f) return;
             var alpha = Mathf.Clamp01(age * 8f) * Mathf.Clamp01((2.8f - age) * 2.5f);
-            var rise = (1f - Mathf.Clamp01(age * 6f)) * Draw.S(10);
-            var lines = popupLines;
-            var y = Screen.height * 0.26f + rise;
+            var y = r.y;
             if (popupBest)
             {
-                Draw.Text(new Rect(0f, y - Draw.S(26), Screen.width, Draw.S(22)), "NEW BEST AIRTIME", 13, Theme.Fade(Theme.Accent, alpha), Anchor.Center, true);
+                RideHud.Line(new Rect(r.x, y, r.width, Draw.S(24)), "New longest airtime", 17f, Theme.Fade(Theme.Accent, alpha), Anchor.Center);
+                y += Draw.S(24);
             }
-            for (int i = 0; i < lines.Length; i++)
+            for (int i = 0; i < popupLines.Length; i++)
             {
-                var big = i == 0 && lines.Length > 1 || lines.Length == 1;
-                var size = big ? 26f : 16f;
-                var r = new Rect(0f, y, Screen.width, Draw.S(big ? 36 : 24));
-                Draw.Text(new Rect(r.x + Draw.S(2), r.y + Draw.S(2), r.width, r.height), lines[i], size, Theme.Fade(Color.black, alpha * 0.6f), Anchor.Center, true);
-                Draw.Text(r, lines[i], size, Theme.Fade(big ? Color.white : Theme.Muted, alpha), Anchor.Center, true);
-                y += r.height;
+                if (i == 0) RideHud.Big(new Rect(r.x, y, r.width, Draw.S(36)), popupLines[i], 28f, Theme.Fade(Color.white, alpha), Anchor.Center);
+                else RideHud.Line(new Rect(r.x, y, r.width, Draw.S(26)), popupLines[i], 17f, Theme.Fade(Color.white, alpha), Anchor.Center);
+                y += Draw.S(i == 0 ? 36 : 26);
             }
         }
 
@@ -859,14 +860,14 @@ namespace MoreSledders
                     if (known) tagDistance[p.Component] = dist;
                 }
                 var target = stuck != null && ReferenceEquals(stuck.Component, p.Component);
-                var nameW = Draw.Width(p.Name, 13, true);
-                var distW = Draw.Width(dist, 12);
+                var nameW = Draw.Width(p.Name, 16, true);
+                var distW = Draw.Width(dist, 15);
                 var w = nameW + distW + Draw.S(30);
-                var h = Draw.S(26);
+                var h = Draw.S(28);
                 var r = new Rect(Mathf.Round(x - w / 2f), Mathf.Round(y - h), w, h);
-                Draw.Box(r, Theme.Fade(target ? Theme.Accent : Theme.Window, 0.82f), h / 2f);
-                Draw.Text(new Rect(r.x + Draw.S(12), r.y, nameW + 2, h), p.Name, 13, target ? Theme.OnAccent : Theme.Text, Anchor.Left, true);
-                Draw.Text(new Rect(r.x + Draw.S(18) + nameW, r.y, distW + 2, h), dist, 12, target ? Theme.Fade(Theme.OnAccent, 0.75f) : Theme.Muted);
+                Draw.Round(r, Theme.Fade(target ? Theme.Accent : Theme.Window, 0.82f), 0f);
+                Draw.Text(new Rect(r.x + Draw.S(10), r.y, nameW + 2, h), p.Name, 16, target ? Theme.OnAccent : Theme.Text, Anchor.Left, true);
+                Draw.Text(new Rect(r.x + Draw.S(20) + nameW, r.y, distW + 2, h), dist, 15, target ? Theme.OnAccent : Theme.Soft);
             }
         }
 
@@ -911,7 +912,6 @@ namespace MoreSledders
             p.Section("Stunts", bestAir > 0f ? "best " + bestAir.ToString("0.0") + "s, " + Mathf.RoundToInt(bestDistance) + " m" : null);
             p.Toggle(stunts);
             p.Toggle(speedHud);
-            p.Choice(hudCorner);
             if (p.Button("Reset records", ButtonKind.Quiet))
             {
                 bestAir = 0f;

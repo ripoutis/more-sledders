@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -196,8 +197,9 @@ namespace MoreSledders
                     if (rank > metalRank) { metalRank = rank; ids.Metal = shader.GetPropertyNameId(i); }
                 }
             }
-            catch
+            catch (Exception e)
             {
+                Log.Once("Chaos", "reading a paint shader", e);
             }
             shaders[shader] = ids;
             return ids;

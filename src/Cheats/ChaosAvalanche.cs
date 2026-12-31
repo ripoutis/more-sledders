@@ -28,6 +28,7 @@ namespace MoreSledders
             public MeshRenderer Renderer;
             public SphereCollider Collider;
             public float Scale;
+            public SnowPatch Snow;
             public float DieAt;
             public bool Ignoring;
         }
@@ -44,7 +45,14 @@ namespace MoreSledders
         private bool rain;
         private Vector3 origin, uphill, across;
 
+        private const int Enough = 6;
+        private HashSet<Mesh> seen = new HashSet<Mesh>();
+        private int loading;
+        private int wanted;
+
         internal bool Scanned { get; private set; }
+        internal bool Loading { get { return loading > 0; } }
+        internal bool Available { get { return rocks.Count + snow.Count > 0; } }
         internal int Live { get { return live.Count; } }
         internal int RockShapes { get { return rocks.Count; } }
         internal int SnowShapes { get { return snow.Count; } }
@@ -54,11 +62,10 @@ namespace MoreSledders
             this.mod = mod;
         }
 
-        private static UnityEngine.Object[] Find(Type type)
+        private static UnityEngine.Object[] Find(string type)
         {
-            if (type == null) return new UnityEngine.Object[0];
-            try { return Resources.FindObjectsOfTypeAll(type); }
-            catch { return new UnityEngine.Object[0]; }
+            var found = R.T(type);
+            return found == null ? new UnityEngine.Object[0] : Resources.FindObjectsOfTypeAll(found);
         }
 
         internal void Scan()
@@ -66,63 +73,82 @@ namespace MoreSledders
             Scanned = true;
             rocks.Clear();
             snow.Clear();
-            var seen = new HashSet<Mesh>();
-            foreach (var o in Find(R.T("RockController")))
+            seen = new HashSet<Mesh>();
+            foreach (var o in Find("RockController"))
             {
                 var c = o as Component;
-                if (c != null) Collect(c.gameObject, false, seen);
+                if (c != null) Collect(c.gameObject, false);
             }
-            foreach (var o in Find(R.T("TreesSnowDropper")))
-            {
-                var go = R.Get(o, "fallingSnowMesh") as GameObject;
-                if (go != null) Collect(go, true, seen);
-            }
-            foreach (var o in Find(R.T("SnowMeshParticleAntiSwamp")))
+            foreach (var o in Find("TreesSnowDropper")) CollectSnow(o);
+            foreach (var o in Find("SnowMeshParticleAntiSwamp"))
             {
                 var c = o as Component;
-                if (c != null) Collect(c.gameObject, true, seen);
+                if (c != null) Collect(c.gameObject, true);
             }
-            if (rocks.Count < 4) ScanNames(seen);
-            Log.Info("Chaos", "Avalanche found " + rocks.Count + " rock and " + snow.Count + " snow meshes");
+            if (rocks.Count < Enough) ScanNames();
+            if (!PropCatalog.Read()) return;
+            if (rocks.Count < Enough)
+                foreach (var prop in PropCatalog.All)
+                    if (prop.Group == "Rocks" && (prop.Name.StartsWith("Medium Rock") || prop.Name.StartsWith("Snowy Rock "))) Fetch(prop, model => Collect(model, false));
+            if (snow.Count > 0) return;
+            foreach (var prop in PropCatalog.All)
+                if (prop.Name == "Snowman")
+                    Fetch(prop, model =>
+                    {
+                        foreach (var ball in model.GetComponentsInChildren<MeshFilter>(true))
+                            if (ball.name.StartsWith("Sphere")) Collect(ball.gameObject, true);
+                    });
         }
 
-        private void Collect(GameObject root, bool isSnow, HashSet<Mesh> seen)
+        private void Fetch(Prop prop, Action<GameObject> use)
+        {
+            loading++;
+            var mine = seen;
+            PropCatalog.Load(prop, done =>
+            {
+                loading--;
+                if (mine != seen) return;
+                if (done.Model != null) use(done.Model);
+                if (loading > 0 || wanted <= 0) return;
+                var count = wanted;
+                wanted = 0;
+                string message;
+                var started = Start(count, out message);
+                Toasts.Show(message, started ? Toasts.Kind.Info : Toasts.Kind.Error);
+            });
+        }
+
+        private void CollectSnow(object dropper)
+        {
+            var go = R.Get(dropper, "fallingSnowMesh") as GameObject;
+            if (go != null) Collect(go, true);
+        }
+
+        private void Collect(GameObject root, bool isSnow)
         {
             if (root == null || root.name.StartsWith("Chaos ")) return;
-            try
+            var lod = root.GetComponentInChildren<LODGroup>(true);
+            var lods = lod == null ? null : lod.GetLODs();
+            if (lods != null && lods.Length > 0 && lods[0].renderers != null)
             {
-                var lod = root.GetComponentInChildren<LODGroup>(true);
-                if (lod != null)
+                foreach (var r in lods[0].renderers)
                 {
-                    var lods = lod.GetLODs();
-                    if (lods != null && lods.Length > 0 && lods[0].renderers != null)
-                    {
-                        foreach (var r in lods[0].renderers)
-                        {
-                            var mr = r as MeshRenderer;
-                            var mf = mr == null ? null : mr.GetComponent<MeshFilter>();
-                            if (mf != null) Add(mf.sharedMesh, mr.sharedMaterials, isSnow, seen);
-                        }
-                        return;
-                    }
+                    var mr = r as MeshRenderer;
+                    var mf = mr == null ? null : mr.GetComponent<MeshFilter>();
+                    if (mf != null) Add(mf.sharedMesh, mr.sharedMaterials, isSnow);
                 }
-                foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
-                {
-                    var mr = mf.GetComponent<MeshRenderer>();
-                    if (mr != null) Add(mf.sharedMesh, mr.sharedMaterials, isSnow, seen);
-                }
+                return;
             }
-            catch
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
             {
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr != null) Add(mf.sharedMesh, mr.sharedMaterials, isSnow);
             }
         }
 
-        private void ScanNames(HashSet<Mesh> seen)
+        private void ScanNames()
         {
-            MeshFilter[] all;
-            try { all = Resources.FindObjectsOfTypeAll<MeshFilter>(); }
-            catch { return; }
-            foreach (var mf in all)
+            foreach (var mf in Resources.FindObjectsOfTypeAll<MeshFilter>())
             {
                 if (rocks.Count >= 32) return;
                 if (mf == null || mf.sharedMesh == null) continue;
@@ -131,7 +157,7 @@ namespace MoreSledders
                 if (!Rocky(name) && !Rocky(mf.sharedMesh.name)) continue;
                 if (LowDetail(name) || LowDetail(mf.sharedMesh.name)) continue;
                 var mr = mf.GetComponent<MeshRenderer>();
-                if (mr != null) Add(mf.sharedMesh, mr.sharedMaterials, false, seen);
+                if (mr != null) Add(mf.sharedMesh, mr.sharedMaterials, false);
             }
         }
 
@@ -146,7 +172,7 @@ namespace MoreSledders
             return i >= 0 && i + 3 < n.Length && char.IsDigit(n[i + 3]) && n[i + 3] != '0';
         }
 
-        private void Add(Mesh mesh, Material[] mats, bool isSnow, HashSet<Mesh> seen)
+        private void Add(Mesh mesh, Material[] mats, bool isSnow)
         {
             if (mesh == null || mats == null || mats.Length == 0 || mats[0] == null || !seen.Add(mesh)) return;
             var list = isSnow ? snow : rocks;
@@ -168,10 +194,16 @@ namespace MoreSledders
                 return false;
             }
             if (!Scanned) Scan();
+            if (Loading)
+            {
+                wanted = count;
+                message = null;
+                return true;
+            }
             if (Pool().Count == 0)
             {
                 var m = mod.mix.Value;
-                message = m == "Snow" ? "No snow chunks found in this map" : m == "Rocks" ? "No rocks found in this map" : "No rocks or snow found in this map";
+                message = m == "Snow" ? "There is no snow to use here" : m == "Rocks" ? "There are no rocks to use here" : "There are no rocks or snow to use here";
                 return false;
             }
             var me = Game.Position;
@@ -220,6 +252,8 @@ namespace MoreSledders
 
         internal void FixedTick()
         {
+            foreach (var p in live)
+                if (p.Go != null && !p.Body.IsSleeping()) SnowBed.Roll(p.Body, ref p.Snow, p.T.TransformPoint(p.Collider.center), p.Collider.radius * p.Scale);
             if (queued <= 0) return;
             if (!Game.HasSled)
             {
@@ -229,6 +263,12 @@ namespace MoreSledders
             var n = Mathf.Min(queued, perStep);
             queued -= n;
             for (int i = 0; i < n; i++) SpawnOne();
+        }
+
+        private static float Surface(RaycastHit hit)
+        {
+            var top = Game.SnowTop(hit.point.x, hit.point.z);
+            return float.IsNaN(top) ? hit.point.y : Mathf.Max(top, hit.point.y);
         }
 
         private void SpawnOne()
@@ -253,7 +293,7 @@ namespace MoreSledders
             else
             {
                 pos = origin + across * (Rng.value - 0.5f) * spread + uphill * Rng.value * spread * 0.5f;
-                if (Physics.Raycast(new Vector3(pos.x, origin.y + 600f, pos.z), Vector3.down, out hit, 1500f, ~0, QueryTriggerInteraction.Ignore)) pos.y = hit.point.y + Rng.Range(1f, 5f);
+                if (Physics.Raycast(new Vector3(pos.x, origin.y + 600f, pos.z), Vector3.down, out hit, 1500f, ~0, QueryTriggerInteraction.Ignore)) pos.y = Surface(hit) + Rng.Range(1f, 5f);
                 else pos.y = origin.y + 3f;
             }
             var size = (shape.Snow ? Rng.Range(0.5f, 1.4f) : Rng.Range(0.7f, 2.2f)) * mod.size.Value;
@@ -315,6 +355,7 @@ namespace MoreSledders
             p.Body.linearVelocity = velocity;
             p.Body.angularVelocity = Rng.insideUnitSphere * 4f;
             p.Body.WakeUp();
+            p.Snow = new SnowPatch();
             Ignore(p, !mod.hitsMe.Value);
             p.DieAt = Time.time + mod.life.Value;
             live.Add(p);
@@ -367,6 +408,7 @@ namespace MoreSledders
         internal int Clear()
         {
             queued = 0;
+            wanted = 0;
             var n = live.Count;
             foreach (var p in live)
             {
@@ -393,6 +435,8 @@ namespace MoreSledders
             rocks.RemoveAll(x => x.Mesh == null || x.Materials[0] == null);
             snow.RemoveAll(x => x.Mesh == null || x.Materials[0] == null);
             Scanned = false;
+            wanted = 0;
+            seen = new HashSet<Mesh>();
         }
 
         internal void Destroy()

@@ -61,12 +61,16 @@ namespace MoreSledders
             if (urp == null) return;
             var prop = urp.GetType().GetProperty(name);
             if (prop == null || !prop.CanWrite) return;
+            object converted = value;
+            if (prop.PropertyType == typeof(int)) converted = Mathf.RoundToInt(value);
+            else if (prop.PropertyType == typeof(bool)) converted = value > 0f;
             try
             {
-                prop.SetValue(urp, prop.PropertyType == typeof(int) ? (object)Mathf.RoundToInt(value) : value, null);
+                prop.SetValue(urp, converted, null);
             }
-            catch
+            catch (Exception e)
             {
+                MoreSledders.Log.Once("Performance", "changing a render setting", e);
             }
         }
 
@@ -103,7 +107,7 @@ namespace MoreSledders
             Add("tree_distance", "Terrain tree distance", 0f, 5000f, "0", () => TerrainValue(t => t.treeDistance), v => TerrainSet(2, v), null, " m");
             Add("terrain_error", "Terrain mesh error", 1f, 50f, "0", () => TerrainValue(t => t.heightmapPixelError), v => TerrainSet(3, v), "Higher is faster with blockier far hills");
             reflections = Prefs.Choice("reflections", "Game", new[] { "Game", "Cheap", "Off" }, "Reflections", "Cheap updates sky reflections a face at a time at low resolution");
-            fpsCap = Prefs.Slider("fps_cap", 0f, 0f, 360f, "Frame rate cap", "0", "0 keeps the game setting");
+            fpsCap = Prefs.GameSlider("fps_cap", 0f, 30f, 360f, "Frame rate cap", "0", "All the way left leaves it to the game");
             unlockVsync = Prefs.Toggle("vsync_off", false, "Force V-Sync off");
             hud = Prefs.Toggle("fps_hud", false, "Show FPS and frame time");
         }
@@ -224,7 +228,8 @@ namespace MoreSledders
             {
                 if (upscalerApplied && upscalerOriginal != null)
                 {
-                    try { prop.SetValue(urp, Enum.Parse(prop.PropertyType, upscalerOriginal), null); } catch { }
+                    try { prop.SetValue(urp, Enum.Parse(prop.PropertyType, upscalerOriginal), null); }
+                    catch (Exception e) { MoreSledders.Log.Once("Performance", "going back to the game's upscaler", e); }
                 }
                 upscalerApplied = false;
                 return;
@@ -237,8 +242,9 @@ namespace MoreSledders
                 if (!Equals(prop.GetValue(urp, null), value)) prop.SetValue(urp, value, null);
                 upscalerApplied = true;
             }
-            catch
+            catch (Exception e)
             {
+                MoreSledders.Log.Once("Performance", "changing the upscaler", e);
             }
         }
 
@@ -292,27 +298,26 @@ namespace MoreSledders
             farOverride = float.NaN;
         }
 
-        public override void OnGUI()
+        public override void OnHud(Hud hud)
         {
-            if (!hud.Value || frameCount < 10 || !Draw.Repaint || RideCheats.PhotoOpen) return;
+            if (!this.hud.Value || frameCount < 10) return;
             if (Time.unscaledTime - hudAt > 0.25f) HudStats();
-            var avg = hudAvg;
-            var text = hudText;
-            var sub = hudSub;
-            var r = new Rect(Draw.S(18), Draw.S(18), Mathf.Max(Draw.Width(sub, 12) + Draw.S(28), Draw.S(150)), Draw.S(98));
-            Draw.Box(r, Theme.Fade(Theme.Window, 0.82f), Draw.S(10));
-            Draw.Text(new Rect(r.x + Draw.S(14), r.y + Draw.S(6), r.width, Draw.S(28)), text, 20, Theme.Text, Anchor.Left, true);
-            Draw.Text(new Rect(r.x + Draw.S(14), r.y + Draw.S(32), r.width, Draw.S(18)), sub, 12, Theme.Muted);
-            var graph = new Rect(r.x + Draw.S(14), r.y + Draw.S(56), r.width - Draw.S(28), Draw.S(30));
-            Draw.Box(graph, Theme.Fade(Theme.Control, 0.6f), Draw.S(4));
+            hud.Readout("fps", "Frame rate", hudText);
+            hud.Readout("ms", "Frame time", hudSub);
+            hud.Graph(DrawFrames);
+        }
+
+        private void DrawFrames(Rect r)
+        {
             var n = Mathf.Min(frameCount, 90);
-            var bw = graph.width / n;
+            var bar = r.width / n;
+            var floor = r.yMax - Draw.S(4);
+            var tall = r.height - Draw.S(8);
             for (int i = 0; i < n; i++)
             {
                 var f = frames[(frameIndex - n + i + frames.Length * 2) % frames.Length];
-                var h = Mathf.Clamp01(f / 0.05f) * graph.height;
-                var color = f > avg * 1.8f ? Theme.Danger : Theme.Accent;
-                if (Draw.Repaint) GUI.DrawTexture(new Rect(graph.x + i * bw, graph.yMax - h, Mathf.Max(1f, bw - 0.5f), h), Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, Theme.Fade(color, 0.85f), 0f, 0f);
+                var h = Mathf.Max(1f, Mathf.Clamp01(f / 0.05f) * tall);
+                Draw.Round(new Rect(r.x + i * bar, floor - h, Mathf.Max(1f, bar - 0.5f), h), f > hudAvg * 1.8f ? Theme.Danger : Theme.Soft, 0f);
             }
         }
 
@@ -333,7 +338,7 @@ namespace MoreSledders
             for (int i = from; i < n; i++) worstSum += sorted[i];
             var worst = from < n ? worstSum / (n - from) : sorted[n - 1];
             hudText = Mathf.RoundToInt(1f / Mathf.Max(hudAvg, 0.0001f)) + " fps";
-            hudSub = (hudAvg * 1000f).ToString("0.0") + " ms   1% low " + Mathf.RoundToInt(1f / Mathf.Max(worst, 0.0001f));
+            hudSub = (hudAvg * 1000f).ToString("0.0") + " ms, slowest 1% at " + Mathf.RoundToInt(1f / Mathf.Max(worst, 0.0001f)) + " fps";
         }
 
         public override void OnMenu(Page p)
@@ -361,7 +366,6 @@ namespace MoreSledders
             p.Section("Frame rate");
             p.Slider(fpsCap, " fps");
             p.Toggle(unlockVsync);
-            p.Note("Triangle on a controller or right click resets a slider to the game's own value.");
         }
 
         private void DrawKnob(Page p, Knob k)
@@ -370,7 +374,7 @@ namespace MoreSledders
             var game = !float.IsNaN(k.Original) ? k.Original : k.Get();
             var shown = overridden ? k.Pref.Value : (float.IsNaN(game) ? k.Min : game);
             var hint = k.Hint;
-            if (!float.IsNaN(game)) hint = (overridden ? "game: " + game.ToString(k.Format) + k.Suffix : "game value") + (k.Hint != null ? "  ·  " + k.Hint : "");
+            if (!float.IsNaN(game)) hint = (overridden ? "The game uses " + game.ToString(k.Format) + k.Suffix + "." : "This is the game's own value.") + (k.Hint != null ? " " + k.Hint + "." : "");
             var next = p.Slider(k.Label, Mathf.Clamp(shown, k.Min, k.Max), k.Min, k.Max, k.Format, float.IsNaN(game) ? float.NaN : game, hint, k.Suffix);
             if (Math.Abs(next - shown) > 0.00001f)
             {

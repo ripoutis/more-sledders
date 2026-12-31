@@ -1,0 +1,78 @@
+name: install
+on:
+  push:
+    paths: [install.ps1, install.sh, .github/workflows/install.yml]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: fake Steam with the game on a second library
+        run: |
+          $steam = 'C:\Fake Steam'; $library = 'D:\Games\SteamLibrary'; $game = "$library\steamapps\common\Sledders"
+          New-Item -ItemType Directory -Force "$steam\steamapps", $game | Out-Null
+          New-Item -Force 'HKCU:\Software\Valve\Steam' | Out-Null
+          Set-ItemProperty 'HKCU:\Software\Valve\Steam' SteamPath 'c:/fake steam'
+          $vdf = '"libraryfolders" { "0" { "path" "C:\\Fake Steam" } "1" { "path" "D:\\Games\\SteamLibrary" } }'
+          [IO.File]::WriteAllText("$steam\steamapps\libraryfolders.vdf", $vdf)
+          [IO.File]::WriteAllText("$library\steamapps\appmanifest_2486740.acf", '"AppState" { "installdir" "Sledders" }')
+          Copy-Item C:\Windows\System32\PING.EXE "$game\Sledders.exe"
+          "GAME=$game" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+      - name: the line people paste
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          foreach ($file in 'winhttp.dll', 'doorstop_config.ini', 'MoreSledders\MoreSledders.dll', 'MoreSledders\core\0Harmony.dll') {
+            if (-not (Test-Path "$env:GAME\$file")) { throw "$file is missing" }
+          }
+          if (Get-ChildItem $env:GAME -Recurse -Filter *.new) { throw 'left .new files' }
+      - name: update keeps settings
+        run: |
+          New-Item -ItemType Directory "$env:GAME\MoreSledders\Config" | Out-Null
+          Set-Content "$env:GAME\MoreSledders\Config\Menu.cfg" 'mine'
+          .\install.ps1 update
+          if ((Get-Content "$env:GAME\MoreSledders\Config\Menu.cfg") -ne 'mine') { throw 'settings changed' }
+      - name: refuses while the game runs
+        run: |
+          $running = Start-Process "$env:GAME\Sledders.exe" '-n 60 127.0.0.1' -PassThru -WindowStyle Hidden
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 update
+          $code = $LASTEXITCODE
+          Stop-Process $running
+          $running.WaitForExit()
+          if ($code -ne 1) { throw 'it did not refuse' }
+          exit 0
+      - name: a folder it cannot write to
+        run: |
+          icacls "$env:GAME\MoreSledders\core" /deny "$($env:USERNAME):(W)" | Out-Null
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 update
+          $code = $LASTEXITCODE
+          icacls "$env:GAME\MoreSledders\core" /remove:d $env:USERNAME | Out-Null
+          if ($code -ne 1) { throw 'it did not stop' }
+          if (Get-ChildItem $env:GAME -Recurse -Filter *.new) { throw 'left .new files' }
+          exit 0
+      - name: remove
+        run: |
+          .\install.ps1 remove
+          if ((Test-Path "$env:GAME\winhttp.dll") -or (Test-Path "$env:GAME\MoreSledders\MoreSledders.dll")) { throw 'something is left' }
+          if (-not (Test-Path "$env:GAME\MoreSledders\Config\Menu.cfg")) { throw 'settings are gone' }
+      - name: leaves BepInEx alone
+        run: |
+          New-Item -ItemType Directory "$env:GAME\BepInEx\core" | Out-Null
+          Set-Content "$env:GAME\BepInEx\core\BepInEx.Preloader.dll" 'x'
+          Copy-Item lib\doorstop\winhttp.dll "$env:GAME\winhttp.dll"
+          Set-Content "$env:GAME\doorstop_config.ini" "[General]`r`nenabled = true`r`ntarget_assembly=BepInEx\core\BepInEx.Preloader.dll"
+          powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
+          if ($LASTEXITCODE -ne 1) { throw 'it did not refuse' }
+          if ((Get-Content -Raw "$env:GAME\doorstop_config.ini") -notmatch 'BepInEx') { throw 'config changed' }
+          exit 0
+      - name: runs through MelonLoader
+        run: |
+          Remove-Item "$env:GAME\winhttp.dll", "$env:GAME\doorstop_config.ini"
+          Set-Content "$env:GAME\version.dll" 'MZ MelonLoader'
+          .\install.ps1
+          if (-not (Test-Path "$env:GAME\Mods\MoreSledders.Melon.dll")) { throw 'starter is missing' }
+          if (Test-Path "$env:GAME\winhttp.dll") { throw 'it added a second loader' }

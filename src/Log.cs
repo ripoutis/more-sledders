@@ -18,36 +18,92 @@ namespace MoreSledders
         public LogLevel Level;
         public string Source;
         public string Text;
+        public long Order;
     }
 
     public static class Log
     {
         private static readonly object gate = new object();
         private static readonly List<LogLine> lines = new List<LogLine>();
+        private static readonly List<LogLine> gameLines = new List<LogLine>();
         private static StreamWriter writer;
         private const int Capacity = 600;
+        private static long order;
+        internal const string GameSource = "Unity";
+        internal static string FilePath { get; private set; }
+        internal static string OpenError { get; private set; }
 
         public static int Revision { get; private set; }
 
-        internal static void Open(string path)
+        internal static void Open(string folder)
         {
             lock (gate)
             {
-                try
+                for (int i = 0; i < 5 && writer == null; i++)
                 {
-                    var previous = Path.Combine(Path.GetDirectoryName(path), "previous.log");
-                    if (File.Exists(path))
+                    var path = Path.Combine(folder, i == 0 ? "latest.log" : "latest-" + (i + 1) + ".log");
+                    try
                     {
-                        if (File.Exists(previous)) File.Delete(previous);
-                        File.Move(path, previous);
+                        var previous = Path.Combine(folder, "previous.log");
+                        if (i == 0 && File.Exists(path))
+                        {
+                            if (File.Exists(previous)) File.Delete(previous);
+                            File.Move(path, previous);
+                        }
+                        writer = new StreamWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite));
+                        writer.AutoFlush = true;
+                        FilePath = path;
                     }
-                    writer = new StreamWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite));
-                    writer.AutoFlush = true;
+                    catch (IOException e)
+                    {
+                        OpenError = e.Message;
+                    }
+                    catch (UnauthorizedAccessException e)
+                    {
+                        OpenError = e.Message;
+                    }
                 }
-                catch
-                {
-                    writer = null;
-                }
+                if (writer == null) return;
+                foreach (var line in lines) WriteLine(line);
+            }
+        }
+
+        private static void WriteLine(LogLine line)
+        {
+            if (writer == null) return;
+            try
+            {
+                writer.WriteLine(line.Time.ToString("HH:mm:ss.fff") + " [" + line.Level + "] [" + line.Source + "] " + line.Text);
+            }
+            catch (IOException e)
+            {
+                writer = null;
+                OpenError = e.Message;
+                lines.Add(new LogLine { Time = DateTime.Now, Level = LogLevel.Warning, Source = "Loader", Text = "The log file could not be written, so it stops here: " + e.Message, Order = ++order });
+            }
+        }
+
+        private const int RepeatLimit = 5;
+        private static readonly Dictionary<string, int> repeats = new Dictionary<string, int>();
+
+        private static bool Repeating(string source, ref string text)
+        {
+            if (repeats.Count > 400) repeats.Clear();
+            var key = source + "/" + text;
+            int count;
+            repeats.TryGetValue(key, out count);
+            repeats[key] = ++count;
+            if (count == RepeatLimit) text += "\n(this keeps repeating, so it is not written again)";
+            return count > RepeatLimit;
+        }
+
+        internal static string Text()
+        {
+            lock (gate)
+            {
+                var text = new System.Text.StringBuilder();
+                foreach (var line in lines) text.Append(line.Time.ToString("HH:mm:ss")).Append("  ").Append(line.Source).Append(": ").Append(line.Text).Append("\r\n");
+                return text.ToString();
             }
         }
 
@@ -56,19 +112,16 @@ namespace MoreSledders
             var line = new LogLine { Time = DateTime.Now, Level = level, Source = source ?? "", Text = text ?? "" };
             lock (gate)
             {
-                lines.Add(line);
-                if (lines.Count > Capacity) lines.RemoveRange(0, lines.Count - Capacity);
-                Revision++;
-                if (writer != null)
+                if (level >= LogLevel.Warning || line.Source == GameSource)
                 {
-                    try
-                    {
-                        writer.WriteLine(line.Time.ToString("HH:mm:ss.fff") + " [" + level + "] [" + line.Source + "] " + line.Text);
-                    }
-                    catch
-                    {
-                    }
+                    if (Repeating(line.Source, ref line.Text)) return;
                 }
+                line.Order = ++order;
+                var list = line.Source == GameSource ? gameLines : lines;
+                list.Add(line);
+                if (list.Count > Capacity) list.RemoveRange(0, list.Count - Capacity);
+                Revision++;
+                WriteLine(line);
             }
         }
 
@@ -79,7 +132,33 @@ namespace MoreSledders
 
         public static List<LogLine> Snapshot()
         {
-            lock (gate) return new List<LogLine>(lines);
+            return Snapshot(true);
+        }
+
+        internal static List<LogLine> Snapshot(bool everything)
+        {
+            lock (gate)
+            {
+                var list = new List<LogLine>(lines);
+                if (!everything) return list;
+                list.AddRange(gameLines);
+                list.Sort((a, b) => a.Order.CompareTo(b.Order));
+                return list;
+            }
+        }
+
+        private static readonly Dictionary<string, bool> once = new Dictionary<string, bool>();
+
+        internal static void Once(string source, string what, Exception e)
+        {
+            var root = e is System.Reflection.TargetInvocationException && e.InnerException != null ? e.InnerException : e;
+            var key = source + "/" + what + "/" + root.GetType().Name;
+            lock (gate)
+            {
+                if (once.ContainsKey(key)) return;
+                once[key] = true;
+            }
+            Write(LogLevel.Warning, source, what + ": " + root);
         }
 
         public static void Clear()
@@ -87,6 +166,7 @@ namespace MoreSledders
             lock (gate)
             {
                 lines.Clear();
+                gameLines.Clear();
                 Revision++;
             }
         }

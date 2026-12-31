@@ -30,9 +30,7 @@ namespace MoreSledders
         private static readonly List<Rigidbody> frozen = new List<Rigidbody>();
 
         public static Pref<string> TeleportMode;
-        internal static float LastImpulse = -10f;
 
-        internal static void MarkImpulse() { LastImpulse = Time.time; }
 
         public static bool LivePose(RemotePlayer p, out Vector3 position, out Quaternion rotation)
         {
@@ -86,7 +84,19 @@ namespace MoreSledders
                 var s = Sled;
                 if (s == null) return "";
                 var vehicle = R.Get(s, "Vehicle") as UnityEngine.Object;
-                return vehicle != null ? vehicle.name : s.name;
+                if (vehicle == null) return s.name;
+                var title = R.Get<string>(vehicle, "displayName");
+                return string.IsNullOrEmpty(title) ? vehicle.name : title;
+            }
+        }
+
+        internal static string SledAsset
+        {
+            get
+            {
+                var s = Sled;
+                var vehicle = s == null ? null : R.Get(s, "Vehicle") as UnityEngine.Object;
+                return vehicle != null ? vehicle.name : "";
             }
         }
 
@@ -117,13 +127,7 @@ namespace MoreSledders
             if (frame == Time.frameCount) return;
             frame = Time.frameCount;
             Component current = null;
-            try
-            {
-                current = R.Get(Controller, "SnowmobileController") as Component;
-            }
-            catch
-            {
-            }
+            current = R.Get(Controller, "SnowmobileController") as Component;
             if (current == null)
             {
                 if (!ReferenceEquals(sled, null))
@@ -187,8 +191,9 @@ namespace MoreSledders
             {
                 found = UnityEngine.Object.FindObjectsByType(type, FindObjectsSortMode.None);
             }
-            catch
+            catch (Exception e)
             {
+                Log.Once("Game", "listing players", e);
                 return;
             }
             var me = HasSled ? Position : Vector3.zero;
@@ -225,14 +230,7 @@ namespace MoreSledders
             point = Vector3.zero;
             var origin = new Vector3(xz.x, 6000f, xz.y);
             RaycastHit[] hits;
-            try
-            {
-                hits = Physics.RaycastAll(origin, Vector3.down, 12000f, ~0, QueryTriggerInteraction.Ignore);
-            }
-            catch
-            {
-                return false;
-            }
+            hits = Physics.RaycastAll(origin, Vector3.down, 12000f, ~0, QueryTriggerInteraction.Ignore);
             if (hits == null || hits.Length == 0) return TerrainAt(xz, out point);
             Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
             RaycastHit? first = null;
@@ -258,20 +256,40 @@ namespace MoreSledders
             return true;
         }
 
-        private static bool TerrainAt(Vector2 xz, out Vector3 point)
+        private static Terrain TileAt(float x, float z)
         {
-            point = Vector3.zero;
             foreach (var t in Terrain.activeTerrains)
             {
                 if (t == null || t.terrainData == null) continue;
                 var p = t.transform.position;
                 var s = t.terrainData.size;
-                if (xz.x < p.x || xz.y < p.z || xz.x > p.x + s.x || xz.y > p.z + s.z) continue;
-                var world = new Vector3(xz.x, 0f, xz.y);
-                point = new Vector3(xz.x, t.SampleHeight(world) + p.y, xz.y);
-                return true;
+                if (x >= p.x && z >= p.z && x <= p.x + s.x && z <= p.z + s.z) return t;
             }
-            return false;
+            return null;
+        }
+
+        private static bool TerrainAt(Vector2 xz, out Vector3 point)
+        {
+            point = Vector3.zero;
+            var t = TileAt(xz.x, xz.y);
+            if (t == null) return false;
+            point = new Vector3(xz.x, t.SampleHeight(new Vector3(xz.x, 0f, xz.y)) + t.transform.position.y, xz.y);
+            return true;
+        }
+
+        internal static float SnowTop(float x, float z)
+        {
+            var t = TileAt(x, z);
+            var helper = R.Instance("TerrainHelper");
+            if (t == null || helper == null) return float.NaN;
+            var data = t.terrainData;
+            var p = t.transform.position;
+            var u = (x - p.x) / data.size.x;
+            var v = (z - p.z) / data.size.z;
+            var snow = data.alphamapLayers == 0 ? 0f : data.GetAlphamaps(Mathf.RoundToInt(u * (data.alphamapWidth - 1)), Mathf.RoundToInt(v * (data.alphamapHeight - 1)), 1, 1)[0, 0, 0];
+            if (snow < R.Get<float>(helper, "snowSplatmapThreshold")) snow = 0f;
+            snow = Mathf.Max(snow, R.Get<float>(helper, "snowSplatmapMin"));
+            return p.y + data.GetInterpolatedHeight(u, v) + snow * R.Get<float>(helper, "snowMaxDepth");
         }
 
         public static bool TeleportTo(Vector3 position, Quaternion rotation, string label = null, float lift = 1.4f)
@@ -366,7 +384,7 @@ namespace MoreSledders
 
         private static bool Place(Vector3 position, Quaternion rotation)
         {
-            MarkImpulse();
+            Motion.Placed();
             var mode = TeleportMode != null ? TeleportMode.Value : "Instant";
             if (mode == "Game spawn")
             {

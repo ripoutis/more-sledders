@@ -66,8 +66,8 @@ namespace MoreSledders
         private static Font Builtin()
         {
             if (builtin != null) return builtin;
-            try { builtin = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); } catch { }
-            if (builtin == null) try { builtin = Resources.GetBuiltinResource<Font>("Arial.ttf"); } catch { }
+            try { builtin = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
+            catch (Exception e) { Log.Once("Menu", "loading Unity's own font", e); }
             return builtin;
         }
 
@@ -124,9 +124,7 @@ namespace MoreSledders
         internal static void Load()
         {
             if (Interlocked.Exchange(ref started, 1) == 1) return;
-            string data;
-            try { data = Application.dataPath; }
-            catch { return; }
+            var data = Application.dataPath;
             ThreadPool.QueueUserWorkItem(_ => Read(data));
         }
 

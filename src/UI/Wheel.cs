@@ -189,7 +189,7 @@ namespace MoreSledders
                     }
                 }
             }
-            catch
+            catch (InvalidOperationException)
             {
             }
             if (Pins.Count > 0 && aim.sqrMagnitude > 0.25f) selected = Slot(aim, Pins.Count);

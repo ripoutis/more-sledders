@@ -36,8 +36,9 @@ namespace MoreSledders
                     {
                         type = assembly.GetType(name, false);
                     }
-                    catch
+                    catch (Exception e)
                     {
+                        Log.Once("Game version", "looking for " + name, e);
                     }
                     if (type != null) break;
                 }
@@ -93,8 +94,9 @@ namespace MoreSledders
                 var method = member as MethodInfo;
                 if (method != null) return method.Invoke(method.IsStatic ? null : owner, null);
             }
-            catch
+            catch (Exception e)
             {
+                Log.Once("Game version", "reading " + member.Name, e);
             }
             return null;
         }
@@ -122,8 +124,9 @@ namespace MoreSledders
                     return true;
                 }
             }
-            catch
+            catch (Exception e)
             {
+                Log.Once("Game version", "changing " + member.Name, e);
             }
             return false;
         }
@@ -213,13 +216,21 @@ namespace MoreSledders
                 {
                     var field = type.GetField("Instance", All);
                     if (field != null && field.IsStatic) source = field;
+                    else
+                        foreach (var property in type.GetProperties(All | BindingFlags.DeclaredOnly))
+                            if (property.PropertyType == type && property.GetGetMethod(true) != null && property.GetGetMethod(true).IsStatic) source = property.GetGetMethod(true);
                 }
                 instances[type] = source;
             }
             var method = source as MethodInfo;
             if (method != null)
             {
-                try { return method.Invoke(null, null); } catch { return null; }
+                try { return method.Invoke(null, null); }
+                catch (TargetInvocationException e)
+                {
+                    Log.Once("Game", "getting " + typeName, e);
+                    return null;
+                }
             }
             var f = source as FieldInfo;
             return f != null ? f.GetValue(null) : null;
@@ -267,8 +278,9 @@ namespace MoreSledders
                 setter.Invoke(observable, new[] { value });
                 return true;
             }
-            catch
+            catch (Exception e)
             {
+                Log.Once("Game version", "changing a game value", e);
                 return false;
             }
         }

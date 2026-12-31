@@ -55,7 +55,7 @@ namespace MoreSledders
         private float savedFov;
         private bool froze;
         private CursorLockMode savedLock;
-        private bool savedVisible, savedMuted;
+        private bool savedVisible;
 
         private Vector3 pos, wantPos;
         private float yaw, pitch, roll, wantYaw, wantPitch, wantRoll, fov, wantFov;
@@ -72,11 +72,6 @@ namespace MoreSledders
         internal string LastShot;
         private string savedText;
 
-        private readonly object hudToken = new object();
-        private object hud;
-        private readonly List<object> roots = new List<object>();
-        private readonly List<Canvas> canvases = new List<Canvas>();
-        private static PropertyInfo visibleProp;
 
         private GameObject volumeObject;
         private VolumeProfile profile;
@@ -139,10 +134,9 @@ namespace MoreSledders
             }
             savedLock = Cursor.lockState;
             savedVisible = Cursor.visible;
-            savedMuted = Toasts.Muted;
             InputBlock.Set("photo", true);
             blockHeld = true;
-            if (mod.PhotoHideHud.Value) HideHud();
+            HideHud.Set("photo", mod.PhotoHideHud.Value);
             RenderPipelineManager.beginCameraRendering += BeforeCamera;
             Active = true;
             enteredFrame = Time.frameCount;
@@ -172,14 +166,13 @@ namespace MoreSledders
             if (brain != null) brain.enabled = brainWas;
             brain = null;
             cam = null;
-            ShowHud();
+            HideHud.Set("photo", false);
             if (volumeObject != null) volumeObject.SetActive(false);
             if (!Menu.IsOpen)
             {
                 Cursor.lockState = savedLock;
                 Cursor.visible = savedVisible;
             }
-            Toasts.Muted = savedMuted;
             shotWanted = false;
             unblockAt = Time.unscaledTime + 0.25f;
         }
@@ -283,7 +276,7 @@ namespace MoreSledders
                     if (mouse.leftButton.wasPressedThisFrame) shotWanted = true;
                 }
             }
-            catch
+            catch (InvalidOperationException)
             {
             }
             if (Keys.Held(Key.W)) move.z += 1f;
@@ -319,7 +312,7 @@ namespace MoreSledders
                     if (pad.dpad.left.isPressed) expo -= 1f;
                     if (pad.dpad.right.isPressed) expo += 1f;
                 }
-                catch
+                catch (InvalidOperationException)
                 {
                 }
                 if (Pad.Pressed(PadButton.Cross)) shotWanted = true;
@@ -352,14 +345,7 @@ namespace MoreSledders
         {
             distance = 0f;
             RaycastHit hit;
-            try
-            {
-                if (!Physics.Raycast(pos, Rotation * Vector3.forward, out hit, 3000f, ~0, QueryTriggerInteraction.Ignore)) return false;
-            }
-            catch
-            {
-                return false;
-            }
+            if (!Physics.Raycast(pos, Rotation * Vector3.forward, out hit, 3000f, ~0, QueryTriggerInteraction.Ignore)) return false;
             distance = Mathf.Max(0.3f, hit.distance);
             return true;
         }
@@ -465,94 +451,6 @@ namespace MoreSledders
             return null;
         }
 
-        private static object Singleton(Type type)
-        {
-            foreach (var f in type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
-            {
-                if (f.FieldType != type) continue;
-                var v = f.GetValue(null);
-                if (R.Alive(v)) return v;
-            }
-            return null;
-        }
-
-        private void HideHud()
-        {
-            try
-            {
-                var type = R.T("HudVisibilityController");
-                hud = type == null ? null : Singleton(type);
-                var request = type == null ? null : R.Method(type, "RequestHideHud", typeof(object));
-                if (hud != null && request != null) request.Invoke(hud, new[] { hudToken });
-                else hud = null;
-            }
-            catch (Exception e)
-            {
-                hud = null;
-                Log.Warn("Ride", "Game HUD hide failed: " + (e.InnerException ?? e).Message);
-            }
-            try
-            {
-                var docType = R.T("UnityEngine.UIElements.UIDocument");
-                var docs = docType == null ? null : UnityEngine.Object.FindObjectsByType(docType, FindObjectsSortMode.None);
-                if (docs != null)
-                    foreach (var o in docs)
-                    {
-                        var b = o as Behaviour;
-                        if (b == null || !b.isActiveAndEnabled) continue;
-                        var root = R.Get(o, "rootVisualElement");
-                        if (root == null) continue;
-                        if (visibleProp == null) visibleProp = root.GetType().GetProperty("visible", BindingFlags.Public | BindingFlags.Instance);
-                        if (visibleProp == null) break;
-                        if (!(bool)visibleProp.GetValue(root, null)) continue;
-                        visibleProp.SetValue(root, false, null);
-                        roots.Add(root);
-                    }
-            }
-            catch (Exception e)
-            {
-                Log.Warn("Ride", "UI hide failed: " + e.Message);
-            }
-            try
-            {
-                foreach (var canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
-                {
-                    if (canvas == null || !canvas.enabled || !canvas.isRootCanvas || canvas.renderMode == RenderMode.WorldSpace) continue;
-                    canvas.enabled = false;
-                    canvases.Add(canvas);
-                }
-            }
-            catch
-            {
-            }
-        }
-
-        private void ShowHud()
-        {
-            if (hud != null && R.Alive(hud))
-            {
-                try
-                {
-                    var release = R.Method(hud.GetType(), "ReleaseHideRequest", typeof(object));
-                    if (release != null) release.Invoke(hud, new[] { hudToken });
-                }
-                catch (Exception e)
-                {
-                    Log.Warn("Ride", "Game HUD show failed: " + (e.InnerException ?? e).Message);
-                }
-            }
-            hud = null;
-            foreach (var root in roots)
-            {
-                try { visibleProp.SetValue(root, true, null); }
-                catch { }
-            }
-            roots.Clear();
-            foreach (var canvas in canvases)
-                if (canvas != null) canvas.enabled = true;
-            canvases.Clear();
-        }
-
         private void BeforeCamera(ScriptableRenderContext context, Camera c)
         {
             if (!Active || c == null || c != cam) return;
@@ -563,7 +461,6 @@ namespace MoreSledders
         {
             if (!Active || cam == null) return;
             Apply();
-            Toasts.Muted = true;
         }
 
         private void Apply()
@@ -610,7 +507,6 @@ namespace MoreSledders
             var h = inner * 2f + Draw.S(52f) + count * line + (saved ? line + Draw.S(6f) : 0f);
             var r = new Rect(m, m, w, h);
             Draw.Box(r, Theme.Fade(Theme.Window, 0.9f), 0f);
-            Draw.Bevel(r, Theme.Light, Theme.Dark);
             var x = r.x + inner;
             var y = r.y + inner;
             Draw.Text(new Rect(x, y, w - inner * 2f, Draw.S(22f)), "Photo mode", 15f, Theme.Text, Anchor.Left, true);

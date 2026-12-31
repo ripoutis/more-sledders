@@ -48,7 +48,7 @@ namespace MoreSledders
             push = Prefs.Slider("avalanche_push", 10f, 0f, 40f, "Starting push", "0", "Speed each piece starts with, gravity does the rest");
             life = Prefs.Slider("avalanche_life", 30f, 5f, 120f, "Clean up after", "0", "Pieces shrink away after this long");
             style = Prefs.Choice("avalanche_style", "Slide", new[] { "Slide", "Rain" }, "Style", "Slide comes down the slope above you, Rain drops out of the sky around you");
-            mix = Prefs.Choice("avalanche_mix", "Rocks and snow", new[] { "Rocks and snow", "Rocks", "Snow" }, "Made of", "The map's own rock meshes and the snow chunks that drop off trees");
+            mix = Prefs.Choice("avalanche_mix", "Rocks and snow", new[] { "Rocks and snow", "Rocks", "Snow" }, "Made of", "Rocks and the snow that drops off trees, from the map or from the game's own props");
             aim = Prefs.Toggle("avalanche_aim", false, "Aim at me", "Every piece starts out heading for your sled");
             hitsMe = Prefs.Toggle("avalanche_hits_me", true, "Pieces hit my sled", "Off lets the slide pass through you");
             avalancheKey = Prefs.Keybind("key_avalanche", Key.None, "Start avalanche");
@@ -68,7 +68,7 @@ namespace MoreSledders
             shockKey = Prefs.Keybind("key_shockwave", Key.F3, "Shockwave");
             shockPad = Prefs.PadBind("pad_shockwave", PadButton.None, "Shockwave");
 
-            planet = Prefs.Choice("planet", "Earth", ChaosPlanet.Names, "Planet", "Gravity and air for everything in your game");
+            planet = Prefs.Session(Prefs.Choice("planet", "Earth", ChaosPlanet.Names, "Planet", "Gravity and air for everything in your game"));
 
             paint = Prefs.Toggle("paint", false, "Paint my sled", "Only you see this paint");
             hue = Prefs.Slider("paint_hue", 200f, 0f, 360f, "Hue", "0");
@@ -77,6 +77,7 @@ namespace MoreSledders
             finish = Prefs.Choice("paint_finish", "Stock", ChaosPaint.Finishes, "Finish", "Matte to gloss. Stock keeps the factory finish");
             parts = Prefs.Choice("paint_parts", "Body", ChaosPaint.Parts, "Paint", "Which parts of the sled get the colour");
             paintSaved = Prefs.Hidden("paint_saved", "");
+            paintSaved.ForgottenOnReset = true;
 
             keys = new[] { avalancheKey, puntKey, pullKey, shockKey };
             avalanche = new ChaosAvalanche(this);
@@ -84,20 +85,16 @@ namespace MoreSledders
             world = new ChaosPlanet();
             garage = new ChaosPaint();
 
-            foreach (var entry in paintSaved.Value.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                var bar = entry.IndexOf('|');
-                if (bar > 0) saved[entry.Substring(0, bar)] = entry.Substring(bar + 1);
-            }
+            ReadSaved(paintSaved.Value);
+            paintSaved.Changed += ReadSaved;
             paint.Changed += v => SavePaint();
             hue.Changed += v => SavePaint();
             saturation.Changed += v => SavePaint();
             brightness.Changed += v => SavePaint();
             finish.Changed += v => SavePaint();
             parts.Changed += v => SavePaint();
-            Prefs.AfterReset += ForgetPaint;
 
-            ConCommands.Add("avalanche", "avalanche [count]: slide of the map's rocks and snow from the slope above you, 20 to 300. avalanche clear removes them. Only you see it", Avalanche);
+            ConCommands.Add("avalanche", "avalanche [count]: slide of rocks and snow from the slope above you, 20 to 300. avalanche clear removes them. Only you see it", Avalanche);
             ConCommands.Add("planet", "planet [earth|moon|mars|jupiter|zerog]: gravity and air for your game. Sets chaos_planet", Planet);
             ConCommands.Add("punt", "punt: throws the loose object you aim at away from you", a => Report(blast.Punt, false));
             ConCommands.Add("pull", "pull: lobs the loose object you aim at back to you", a => Report(blast.Pull, false));
@@ -116,6 +113,7 @@ namespace MoreSledders
             }
             string message;
             var ok = act(out message);
+            if (message == null) return;
             if (toast)
             {
                 if (!ok || !quiet) Toasts.Show(message, ok ? Toasts.Kind.Info : Toasts.Kind.Error);
@@ -191,7 +189,7 @@ namespace MoreSledders
             modelCheck = Time.unscaledTime + 2f;
             modelSled = sled;
             if (sled == null) return;
-            var name = Game.SledName;
+            var name = Game.SledAsset;
             if (name == model) return;
             model = name;
             LoadPaint();
@@ -221,6 +219,16 @@ namespace MoreSledders
             finally
             {
                 loading = false;
+            }
+        }
+
+        private void ReadSaved(string text)
+        {
+            saved.Clear();
+            foreach (var entry in text.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var bar = entry.IndexOf('|');
+                if (bar > 0) saved[entry.Substring(0, bar)] = entry.Substring(bar + 1);
             }
         }
 
@@ -262,6 +270,11 @@ namespace MoreSledders
             if (Keys.Pressed(puntKey.Value) || Pad.Pressed(puntPad.Value)) Report(blast.Punt, true, true);
             if (Keys.Pressed(pullKey.Value) || Pad.Pressed(pullPad.Value)) Report(blast.Pull, true, true);
             if (Keys.Pressed(shockKey.Value) || Pad.Pressed(shockPad.Value)) Report(blast.Shockwave, true);
+        }
+
+        public override void OnHud(Hud hud)
+        {
+            if (planet.Value != "Earth") hud.Status(planet.Value == "Zero-G" ? "Zero-G everywhere" : planet.Value + " gravity", null);
         }
 
         public override void OnFixedUpdate()
@@ -307,29 +320,27 @@ namespace MoreSledders
             if (keyClash != null) p.Note(keyClash, true);
 
             if (!avalanche.Scanned && Game.HasSled && !p.Searching) avalanche.Scan();
-            string found = null;
-            if (avalanche.Scanned) found = avalanche.RockShapes + " rock and " + avalanche.SnowShapes + " snow meshes";
-            p.Section("Avalanche", found);
-            var go = p.ButtonGrid(2, new[] { "Start avalanche", "Clear" }, new[] { Bind(avalancheKey, avalanchePad), avalanche.Live > 0 ? avalanche.Live + " out" : "nothing out" });
-            if (go == 0) Report((out string m) => avalanche.Start(Mathf.RoundToInt(count.Value), out m), true);
-            else if (go == 1)
+            p.Section("Avalanche", avalanche.Live > 0 ? avalanche.Live + " pieces out" : null);
+            if (!Game.HasSled) p.Note("Load into a map to start one.");
+            else if (avalanche.Loading) p.Note("Loading rocks and snow.");
+            else if (avalanche.Scanned && !avalanche.Available) p.Note("This version of the game has no rocks or snow the avalanche can use.", true);
+            if (avalanche.Available || p.Searching || p.Invoking)
             {
-                var n = avalanche.Clear();
-                Toasts.Show(n == 0 ? "Nothing to clear" : "Cleared " + n + " pieces");
+                var go = p.ButtonGrid(2, new[] { "Start avalanche", "Clear" }, new[] { Bind(avalancheKey, avalanchePad), null });
+                if (go == 0) Report((out string m) => avalanche.Start(Mathf.RoundToInt(count.Value), out m), true);
+                else if (go == 1 && avalanche.Clear() == 0) Toasts.Show("Nothing to clear");
+                p.Choice(style);
+                p.Choice(mix);
+                p.Slider(count);
+                p.Slider(spread, " m");
+                p.Slider(size, "x");
+                p.Slider(push, " m/s");
+                p.Toggle(aim);
+                p.Toggle(hitsMe);
+                p.Slider(life, " s");
+                p.Keybind(avalancheKey);
+                p.PadBind(avalanchePad);
             }
-            if (!Game.HasSled) p.Note("Load into a map. The slide is built from that map's own rocks and tree snow.");
-            else if (avalanche.Scanned && avalanche.RockShapes + avalanche.SnowShapes == 0) p.Note("No rocks or snow chunks found in this map.", true);
-            p.Choice(style);
-            p.Choice(mix);
-            p.Slider(count);
-            p.Slider(spread, " m");
-            p.Slider(size, "x");
-            p.Slider(push, " m/s");
-            p.Toggle(aim);
-            p.Toggle(hitsMe);
-            p.Slider(life, " s");
-            p.Keybind(avalancheKey);
-            p.PadBind(avalanchePad);
 
             p.Section("Gravity gun");
             p.Note("Aim at anything loose: your props, avalanche pieces, game objects that can already move. Punt throws it away, pull lobs it back to you. Sleds and riders are never touched.");
@@ -359,7 +370,7 @@ namespace MoreSledders
             p.Note(ChaosPlanet.Blurbs[ChaosPlanet.Index(planet.Value)] + " " + world.Readout());
             p.Note("Changes gravity for everything in your game, props and loose objects included. The Sled tab's gravity slider multiplies whatever the planet sets. Earth puts the game's own values back.");
 
-            p.Section("Garage paint", model.Length > 0 && Game.HasSled ? model : null);
+            p.Section("Garage paint", Game.HasSled ? Game.SledName : null);
             p.Toggle(paint);
             var chip = p.Custom(26);
             if (chip.y > -10000f && Draw.Repaint) Draw.Sunken(chip, PaintColor);

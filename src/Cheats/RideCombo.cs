@@ -13,12 +13,10 @@ namespace MoreSledders
 
         private readonly RideCheats mod;
 
-        private Func<bool> inAir;
         private Component boundTo;
         private bool bound;
         private AccessTools.FieldRef<object, bool> ragdollRef;
         private object ragdoll;
-        private static readonly RaycastHit[] groundHits = new RaycastHit[16];
 
         private bool airborne;
         private int airSteps, groundSteps;
@@ -28,6 +26,7 @@ namespace MoreSledders
 
         internal bool Active;
         private int basePoints, count;
+        private bool helped, airHelped;
         private float groundTime;
         private readonly string[] lines = new string[4];
         private readonly float[] lineAt = new float[4];
@@ -58,7 +57,6 @@ namespace MoreSledders
         {
             bound = true;
             boundTo = sled;
-            inAir = null;
             ragdollRef = null;
             ragdoll = null;
             airborne = false;
@@ -66,15 +64,6 @@ namespace MoreSledders
             hasPrev = false;
             tracks = 0;
             if (sled == null) return;
-            try
-            {
-                var m = sled.GetType().GetMethod("IsInAir", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, null, Type.EmptyTypes, null);
-                if (m != null && m.ReturnType == typeof(bool)) inAir = (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), sled, m);
-            }
-            catch (Exception e)
-            {
-                Log.Warn("Ride", "IsInAir not usable, using a ground ray: " + e.Message);
-            }
             try
             {
                 var manager = R.Get(Game.PhysicsBase, "ragdollController");
@@ -128,37 +117,16 @@ namespace MoreSledders
             bestPref.Value = "0";
         }
 
-        private bool InAir(Rigidbody main)
-        {
-            if (inAir != null)
-            {
-                try { return inAir(); }
-                catch { inAir = null; }
-            }
-            int n;
-            try
-            {
-                n = Physics.RaycastNonAlloc(main.position + Vector3.up * 0.5f, Vector3.down, groundHits, 3f, ~0, QueryTriggerInteraction.Ignore);
-            }
-            catch
-            {
-                return false;
-            }
-            var bodies = Game.Bodies;
-            for (int i = 0; i < n; i++)
-            {
-                var rb = groundHits[i].collider != null ? groundHits[i].collider.attachedRigidbody : null;
-                if (rb != null && bodies.Contains(rb)) continue;
-                if (groundHits[i].distance < 2.2f) return false;
-            }
-            return true;
-        }
-
         private bool Ragdolled()
         {
             if (ragdollRef == null || !R.Alive(ragdoll)) return false;
             try { return ragdollRef(ragdoll); }
-            catch { ragdollRef = null; return false; }
+            catch (Exception e)
+            {
+                Log.Once("Combo", "reading the rider's state", e);
+                ragdollRef = null;
+                return false;
+            }
         }
 
         internal void FixedTick(Rigidbody main, float dt)
@@ -179,7 +147,7 @@ namespace MoreSledders
             prevVel = vel;
             hasPrev = true;
             var sledMod = SledCheats.Active;
-            if (jumped || (sledMod != null && sledMod.Enabled && sledMod.IsFlying))
+            if (jumped || Time.time - Motion.LastCarried < 0.1f || (sledMod != null && sledMod.Enabled && sledMod.IsFlying))
             {
                 airborne = false;
                 airSteps = 0;
@@ -194,13 +162,14 @@ namespace MoreSledders
                 tracks = 0;
                 return;
             }
-            var up = InAir(main);
+            var up = Motion.Airborne;
             if (!airborne)
             {
                 airSteps = up ? airSteps + 1 : 0;
                 if (airSteps >= 3)
                 {
                     airborne = true;
+                    airHelped = Motion.Helped;
                     groundSteps = 0;
                     airTime = airSteps * dt;
                     pitch = 0f;
@@ -211,12 +180,17 @@ namespace MoreSledders
             else
             {
                 airTime += dt;
+                if (Motion.Helped) airHelped = true;
                 var local = Quaternion.Inverse(main.rotation) * main.angularVelocity * (dt * Mathf.Rad2Deg);
                 pitch += local.x;
                 yaw += local.y;
                 roll += local.z;
                 groundSteps = up ? 0 : groundSteps + 1;
-                if (groundSteps >= 2) Land(main, dt);
+                if (groundSteps >= 2)
+                {
+                    Land(main, dt);
+                    airHelped = false;
+                }
             }
             if (Active && !airborne)
             {
@@ -266,20 +240,33 @@ namespace MoreSledders
             if ((flips > 0 || rolls > 0) && upright > 0.94f) Add("Clean landing", 150);
         }
 
+        internal void Remark(string text)
+        {
+            if (Active) Push(text);
+        }
+
         private void Add(string name, int points)
         {
             if (!Active)
             {
                 Active = true;
+                helped = false;
                 basePoints = 0;
                 count = 0;
                 lineCount = 0;
                 bankAt = -10f;
                 bailAt = -10f;
             }
+            if (Motion.Helped || airHelped) helped = true;
             basePoints += points;
             count++;
             groundTime = 0f;
+            Push(name + "  +" + RideHud.Points(points));
+            scoreText = RideHud.Points(basePoints) + "  x" + count;
+        }
+
+        private void Push(string text)
+        {
             if (lineCount == lines.Length)
             {
                 for (int i = 1; i < lines.Length; i++)
@@ -289,10 +276,9 @@ namespace MoreSledders
                 }
                 lineCount--;
             }
-            lines[lineCount] = name + "  +" + RideHud.Points(points);
+            lines[lineCount] = text;
             lineAt[lineCount] = Time.unscaledTime;
             lineCount++;
-            scoreText = RideHud.Points(basePoints) + "  x" + count;
         }
 
         private void Bank()
@@ -301,14 +287,14 @@ namespace MoreSledders
             var tricks = count;
             Active = false;
             LoadBest(RideGhost.Level());
-            var best = score > Best;
+            var best = score > Best && !helped;
             if (best)
             {
                 Best = score;
                 bestPref.Value = score.ToString(CultureInfo.InvariantCulture);
             }
             bankText = "+" + RideHud.Points(score);
-            bankSub = best ? (tricks > 1 ? tricks + " tricks, best on this map" : "Best on this map") : tricks > 1 ? tricks + " tricks" : null;
+            bankSub = helped ? "Boosted, so it is not a record" : best ? (tricks > 1 ? tricks + " tricks, best on this map" : "Best on this map") : tricks > 1 ? tricks + " tricks" : null;
             bankAt = Time.unscaledTime;
         }
 
@@ -338,14 +324,7 @@ namespace MoreSledders
             if (speed >= MinSpeed)
             {
                 int n;
-                try
-                {
-                    n = Physics.OverlapSphereNonAlloc(pos, limit + 2f, near, ~0, QueryTriggerInteraction.Ignore);
-                }
-                catch
-                {
-                    n = 0;
-                }
+                n = Physics.OverlapSphereNonAlloc(pos, limit + 2f, near, ~0, QueryTriggerInteraction.Ignore);
                 var sled = Game.Sled;
                 var root = sled != null ? sled.transform : null;
                 var bodies = Game.Bodies;
@@ -414,48 +393,47 @@ namespace MoreSledders
             tracks++;
         }
 
-        internal void DrawHud()
+        internal void OnHud(Hud hud)
         {
-            var w = Draw.S(520f);
-            var x = Screen.width - Draw.S(40f) - w;
-            var scoreY = Mathf.Round(Screen.height * 0.58f);
             var now = Time.unscaledTime;
-            if (Active)
+            if (Active) hud.Panel(HudSpot.BottomRight, Draw.S(420f), Draw.S(26f * lineCount + 62f), DrawRunning);
+            else if (now - bankAt < 2.6f && bankText != null) hud.Panel(HudSpot.BottomRight, Draw.S(420f), Draw.S(80f), DrawBank);
+            else if (now - bailAt < 2.2f && bailText != null) hud.Panel(HudSpot.BottomRight, Draw.S(420f), Draw.S(80f), DrawBail);
+        }
+
+        private void DrawRunning(Rect r)
+        {
+            var now = Time.unscaledTime;
+            var lineH = Draw.S(26f);
+            var scoreY = r.yMax - Draw.S(58f);
+            for (int k = 0; k < lineCount; k++)
             {
-                var lineH = Draw.S(26f);
-                for (int k = 0; k < lineCount; k++)
-                {
-                    var i = lineCount - 1 - k;
-                    var age = now - lineAt[i];
-                    var slide = (1f - Mathf.Clamp01(age * 8f)) * Draw.S(28f);
-                    var alpha = Mathf.Clamp01(age * 10f) * (k == 0 ? 1f : 0.75f - k * 0.12f);
-                    RideHud.Line(new Rect(x + slide, scoreY - lineH * (k + 1) - Draw.S(4f), w, lineH), lines[i], 17f, Theme.Fade(Color.white, alpha));
-                }
-                var pop = Mathf.Clamp01((now - lineAt[lineCount - 1]) * 6f);
-                RideHud.Big(new Rect(x, scoreY, w, Draw.S(50f)), scoreText, Mathf.Lerp(48f, 42f, pop), Color.white);
-                if (!airborne)
-                {
-                    var left = Mathf.Clamp01(1f - groundTime / Mathf.Max(0.1f, mod.ComboWindow.Value));
-                    var bw = Draw.S(160f) * left;
-                    Draw.Box(new Rect(x + w - bw, scoreY + Draw.S(52f), bw, Draw.S(3f)), Theme.Fade(Theme.Accent, 0.9f), 0f);
-                }
-                return;
+                var i = lineCount - 1 - k;
+                var age = now - lineAt[i];
+                var slide = (1f - Mathf.Clamp01(age * 8f)) * Draw.S(28f);
+                RideHud.Line(new Rect(r.x + slide, scoreY - lineH * (k + 1) - Draw.S(4f), r.width, lineH), lines[i], 17f, Theme.Fade(Color.white, Mathf.Clamp01(age * 10f) * (k == 0 ? 1f : 0.8f)));
             }
-            var since = now - bankAt;
-            if (since < 2.6f && bankText != null)
-            {
-                var a = Mathf.Clamp01((2.6f - since) * 2f);
-                RideHud.Big(new Rect(x, scoreY, w, Draw.S(50f)), bankText, Mathf.Lerp(54f, 46f, Mathf.Clamp01(since * 5f)), Theme.Fade(Theme.Accent, a));
-                if (bankSub != null) RideHud.Line(new Rect(x, scoreY + Draw.S(50f), w, Draw.S(24f)), bankSub, 16f, Theme.Fade(Color.white, 0.85f * a));
-                return;
-            }
-            since = now - bailAt;
-            if (since < 2.2f && bailText != null)
-            {
-                var a = Mathf.Clamp01((2.2f - since) * 2f);
-                RideHud.Big(new Rect(x, scoreY, w, Draw.S(50f)), bailText, 44f, Theme.Fade(Theme.Danger, a));
-                if (bailSub != null) RideHud.Line(new Rect(x, scoreY + Draw.S(50f), w, Draw.S(24f)), bailSub, 16f, Theme.Fade(Color.white, 0.7f * a));
-            }
+            var pop = Mathf.Clamp01((now - lineAt[lineCount - 1]) * 6f);
+            RideHud.Big(new Rect(r.x, scoreY, r.width, Draw.S(50f)), scoreText, Mathf.Lerp(48f, 42f, pop), Color.white);
+            if (airborne) return;
+            var left = Mathf.Clamp01(1f - groundTime / Mathf.Max(0.1f, mod.ComboWindow.Value));
+            var bar = Draw.S(160f) * left;
+            Draw.Round(new Rect(r.xMax - bar, scoreY + Draw.S(52f), bar, Draw.S(3f)), Theme.Accent, 0f);
+        }
+
+        private void DrawBank(Rect r)
+        {
+            var since = Time.unscaledTime - bankAt;
+            var a = Mathf.Clamp01((2.6f - since) * 2f);
+            RideHud.Big(new Rect(r.x, r.y, r.width, Draw.S(50f)), bankText, Mathf.Lerp(54f, 46f, Mathf.Clamp01(since * 5f)), Theme.Fade(Theme.Accent, a));
+            if (bankSub != null) RideHud.Line(new Rect(r.x, r.y + Draw.S(50f), r.width, Draw.S(24f)), bankSub, 16f, Theme.Fade(Color.white, 0.9f * a));
+        }
+
+        private void DrawBail(Rect r)
+        {
+            var a = Mathf.Clamp01((2.2f - (Time.unscaledTime - bailAt)) * 2f);
+            RideHud.Big(new Rect(r.x, r.y, r.width, Draw.S(50f)), bailText, 44f, Theme.Fade(Theme.Danger, a));
+            if (bailSub != null) RideHud.Line(new Rect(r.x, r.y + Draw.S(50f), r.width, Draw.S(24f)), bailSub, 16f, Theme.Fade(Color.white, 0.9f * a));
         }
     }
 }

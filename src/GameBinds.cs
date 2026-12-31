@@ -98,7 +98,7 @@ namespace MoreSledders
                     return known;
                 }
             }
-            catch
+            catch (ArgumentOutOfRangeException)
             {
             }
             return "<keyboard>/" + key.ToString().ToLowerInvariant();
@@ -116,6 +116,38 @@ namespace MoreSledders
             Scan();
             HashSet<string> set;
             return button != PadButton.None && byPath.TryGetValue(Pad.BindingPath(button), out set) ? set.OrderBy(s => s).ToList() : new List<string>();
+        }
+
+        internal static string Shared<T>(Pref<T> pref)
+        {
+            if (EqualityComparer<T>.Default.Equals(pref.Value, default(T))) return null;
+            List<string> names = null;
+            foreach (var group in Prefs.All)
+                foreach (var item in group.Items)
+                {
+                    var other = item as Pref<T>;
+                    if (other == null || other == pref || !EqualityComparer<T>.Default.Equals(other.Value, pref.Value)) continue;
+                    if (names == null) names = new List<string>();
+                    names.Add(other.Label);
+                }
+            return names == null ? null : string.Join(" and ", names.ToArray());
+        }
+
+        internal static string Conflict(Pref<Key> pref)
+        {
+            return Join(Shared(pref), Conflict(pref.Value));
+        }
+
+        internal static string Conflict(Pref<PadButton> pref)
+        {
+            return Join(Shared(pref), Conflict(pref.Value));
+        }
+
+        private static string Join(string shared, string game)
+        {
+            if (shared == null) return game;
+            shared = "Also set for " + shared + ".";
+            return game == null ? shared : shared + " " + game;
         }
 
         public static string Conflict(Key key)
@@ -140,7 +172,7 @@ namespace MoreSledders
             if (byPath.TryGetValue(path, out set) && set.Count > 0)
             {
                 var list = set.OrderBy(s => s).ToList();
-                text = "Game uses it for " + string.Join(", ", list.Take(3).ToArray()) + (list.Count > 3 ? " +" + (list.Count - 3) : "");
+                text = "The game uses it for " + string.Join(", ", list.Take(3).ToArray()) + (list.Count > 3 ? " and " + (list.Count - 3) + " more" : "") + ".";
             }
             conflicts[path] = text;
             return text;

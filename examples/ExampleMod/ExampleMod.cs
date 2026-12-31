@@ -42,17 +42,13 @@ public sealed class Speedometer : SleddersMod
         if (body != null) top = Mathf.Max(top, body.linearVelocity.magnitude);
     }
 
-    public override void OnGUI()
+    public override void OnHud(Hud hud)
     {
-        if (!show.Value || Menu.IsOpen || Toasts.Muted) return;
         var body = Game.Body;
-        if (body == null) return;
-        var factor = kmh.Value ? 3.6f : 2.237f;
-        var speed = Mathf.RoundToInt(body.linearVelocity.magnitude * factor);
-        var r = new Rect(Draw.S(24), Screen.height - Draw.S(96), Draw.S(170), Draw.S(70));
-        Draw.Box(r, Theme.Fade(Theme.Window, 0.85f), Draw.S(12));
-        Draw.Text(new Rect(r.x + Draw.S(16), r.y + Draw.S(8), r.width, Draw.S(36)), speed.ToString(), 30, Theme.Text, Anchor.Left, true);
-        Draw.Text(new Rect(r.x + Draw.S(16), r.y + Draw.S(42), r.width, Draw.S(18)), (kmh.Value ? "km/h" : "mph") + "   alt " + Mathf.RoundToInt(body.position.y) + " m", 12.5f, Theme.Muted);
+        if (!show.Value || body == null) return;
+        var speed = Mathf.RoundToInt(body.linearVelocity.magnitude * (kmh.Value ? 3.6f : 2.237f));
+        hud.Readout("speed", "Speed", speed + (kmh.Value ? " km/h" : " mph"));
+        hud.Readout("height", "Altitude", Mathf.RoundToInt(body.position.y) + " m");
     }
 
     public override void OnMenu(Page page)

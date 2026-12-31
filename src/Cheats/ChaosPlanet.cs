@@ -148,7 +148,11 @@ namespace MoreSledders
                 for (int i = 0; i < s.Pairs.Length; i++)
                 {
                     try { s.Pairs.SetValue(Activator.CreateInstance(pairType, s.Drag[i] * factor, s.Spin[i]), i); }
-                    catch { }
+                    catch (Exception e)
+                    {
+                        MoreSledders.Log.Once("Planet", "changing air drag", e);
+                        return;
+                    }
                 }
         }
 

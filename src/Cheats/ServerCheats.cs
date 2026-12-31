@@ -427,7 +427,7 @@ namespace MoreSledders
             var platform = ServerNet.Platform(r.Info);
             if (platform.Length > 0) parts.Add(platform);
             parts.Add("#" + r.Id);
-            return string.Join("  ·  ", parts.ToArray());
+            return string.Join(", ", parts.ToArray());
         }
 
         private void Teleport(Rider r)
@@ -683,7 +683,7 @@ namespace MoreSledders
             foreach (var r in riders)
             {
                 var muted = ServerNet.IsMuted(r.Id);
-                var title = r.Name + (adminId == r.Id ? "  ·  admin" : "") + (muted ? "  ·  muted" : "");
+                var title = r.Name + (adminId == r.Id ? ", admin" : "") + (muted ? ", muted" : "");
                 var expanded = open == r.Id;
                 var go = canGo && r.Body != null;
                 var act = go ? p.Item(title, Subtitle(r), "Go", expanded ? "Less" : "More") : p.Item(title, Subtitle(r), expanded ? "Less" : "More");

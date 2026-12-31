@@ -2,13 +2,11 @@
 
 ## Opening it
 
-- Tap **Insert**, click the **touchpad**, or press **L3 + R3** together to open or close the menu. L3 + R3 is there because Steam Input can hide the touchpad.
-- Hold any of those for a moment to get the favourites wheel. Tilt a stick or move the mouse at what you want, then let go. It holds up to 8 pinned toggles or actions and works without opening the menu.
+- Press **Insert**, click the **touchpad**, or press **L3 + R3** together to open or close the menu. L3 + R3 is there because Steam Input can hide the touchpad.
+- Keep holding any of those to get the favourites wheel instead. Tilt a stick or move the mouse at what you want, then let go. It holds up to 8 pinned toggles or actions and works without opening the menu.
 - **F10** opens the console.
 
 All of these keys can be changed in Settings. If the menu key, the menu button and L3 + R3 all end up off, the menu key goes back to Insert so you can't lock yourself out.
-
-Closing it with Insert does not work right now, and Esc also opens the game's pause menu. Those are 1 and 2 on the [fix list](fix-list.md).
 
 ## Getting around
 
@@ -34,11 +32,15 @@ The game's controls pause while the menu is open, so the sled doesn't drive off 
 
 - **One setting:** Square, R, Backspace or right click on the row. The bottom strip only offers it when the row is changed.
 - **One tab:** "Reset this tab" at the bottom of every tab. It shows how many settings are changed and needs a second press.
-- **Everything:** Settings > Reset > hold "Reset everything". Your menu key, menu button and console key stay. Every changed value is written to `MoreSledders/Config/before_reset.cfg` first, and `exec before_reset` in the console puts them all back. Saved sled paint is wiped and is not in that file.
+- **Everything:** Settings > Reset > hold "Reset everything". Your menu key, menu button and console key stay.
 
-The console has the same: `revert <cvar>`, `revert_group <tab>`, `revert_all` and `differences`.
+"Undo the last reset", in the same place, takes back a tab reset or a full one, saved sled paint too. It still works after a restart and goes back up to five resets.
+
+The console has the same: `revert <cvar>`, `revert_group <tab>`, `revert_all`, `undo_reset` and `differences`.
 
 Saved spots, ghost routes, best combos and wheel pins are not settings, so no reset touches them.
+
+Fly, Beyblade, the planet, your sled's gravity and the hidden HUD are not saved. They are back to normal the next time you start the game.
 
 ## Default keys
 
@@ -50,7 +52,7 @@ Saved spots, ghost routes, best combos and wheel pins are not settings, so no re
 | B / H | Boost / hop |
 | 6 / 7 / 8 / 9 / 0 | Yeet / backflip / barrel roll / beyblade / slow motion |
 | F5 (hold) | Rewind |
-| F6 / F7 / F8 / F9 | Freecam / spectate next / orbit cam / game HUD |
+| F6 / F7 / F8 / F9 | Freecam / spectate next / orbit cam / hide the HUD |
 | F11 | Photo mode |
 | Home | Back to the start of your ghost route |
 | F1 / F2 / F3 | Punt / pull / shockwave |

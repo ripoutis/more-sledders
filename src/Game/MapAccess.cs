@@ -155,19 +155,30 @@ namespace MoreSledders
             {
                 var dp = o as Component;
                 if (dp == null) continue;
+                var kind = PlaceKind(dp);
                 var name = R.Get<string>(dp, "customDisplayName");
                 if (string.IsNullOrEmpty(name)) name = R.Get<string>(dp, "activatedNotificationSubText");
-                if (string.IsNullOrEmpty(name)) name = R.Get<string>(dp, "activatedNotificationText");
-                if (string.IsNullOrEmpty(name)) name = Pretty(dp.gameObject.name);
+                if (string.IsNullOrEmpty(name)) name = kind;
                 var spot = R.Get(dp, "spawnSpotRoot") as Transform;
                 var t = spot != null ? spot : dp.transform;
-                var kind = R.Get(dp, "type");
                 var state = R.ObservableGet(R.Get(dp, "State"));
-                var kindText = kind == null ? "Point" : Pretty(kind.ToString());
-                if (state != null) kindText += "  ·  " + Pretty(state.ToString());
+                var kindText = name == kind ? "" : kind;
+                if (state != null && state.ToString() != "Activated") kindText += (kindText == "" ? "" : ", ") + "not found yet";
                 list.Add(new MapPoint { Name = name, Kind = kindText, Position = t.position, Rotation = t.rotation, Exact = spot != null });
             }
             return list;
+        }
+
+        private static readonly string[] placeKinds = { "FuelStation", "Fuel station", "RestPoint", "Rest point", "WatchTower", "Watchtower", "HubPoint", "Hub" };
+
+        private static string PlaceKind(Component point)
+        {
+            for (int i = 0; i < placeKinds.Length; i += 2)
+            {
+                var type = R.T(placeKinds[i]);
+                if (type != null && point.GetComponentInChildren(type, true) != null) return placeKinds[i + 1];
+            }
+            return "Place";
         }
 
         public static List<MapPoint> SpawnPoints()

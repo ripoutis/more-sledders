@@ -25,6 +25,8 @@ namespace MoreSledders
         public string Hint { get; internal set; }
         public PrefKind Kind { get; internal set; }
         public string Cvar { get; internal set; }
+        public bool Temporary { get; internal set; }
+        internal bool ForgottenOnReset;
         internal Prefs Owner;
 
         public string Group { get { return Owner != null ? Owner.Name : ""; } }
@@ -46,6 +48,7 @@ namespace MoreSledders
         public float Max { get; internal set; }
         public string Format { get; internal set; }
         public string[] Options { get; internal set; }
+        internal float LowestSet { get; set; }
 
         public event Action<T> Changed;
 
@@ -118,6 +121,15 @@ namespace MoreSledders
         {
             T parsed;
             if (TryParse(text, out parsed)) value = parsed;
+            else Log.Warn(Owner != null ? Owner.Name : "Prefs", Label + " can't be \"" + text + "\". Using " + DefaultText);
+        }
+
+        internal bool Load(string text)
+        {
+            T parsed;
+            if (!TryParse(text, out parsed)) return false;
+            value = parsed;
+            return true;
         }
 
         private bool TryParse(string text, out T result)
@@ -160,7 +172,7 @@ namespace MoreSledders
                 result = (T)parsed;
                 return true;
             }
-            catch
+            catch (ArgumentException)
             {
                 return false;
             }
@@ -170,6 +182,8 @@ namespace MoreSledders
     public sealed class Prefs
     {
         public const string BackupFile = "before_reset.cfg";
+        private const int BackupsKept = 5;
+        private const int Layout = 2;
 
         private static readonly List<Prefs> registry = new List<Prefs>();
         private static readonly ReadOnlyCollection<Prefs> registryView = registry.AsReadOnly();
@@ -178,12 +192,12 @@ namespace MoreSledders
         private readonly ReadOnlyCollection<Pref> itemsView;
         private readonly Dictionary<string, string> stored = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly string path;
+        private bool unreadable;
         private bool dirty;
         private float saveAt;
 
         public string Name { get; private set; }
         public IList<Pref> Items { get { return itemsView; } }
-        internal event Action AfterReset;
 
         public Prefs(string name)
         {
@@ -222,21 +236,22 @@ namespace MoreSledders
 
         public int ResetAll()
         {
+            if (!AnyChanged) return 0;
+            return Backup(new[] { this }) == null ? -1 : ResetGroup();
+        }
+
+        private int ResetGroup()
+        {
             var count = 0;
             for (int i = 0; i < items.Count; i++)
             {
                 var pref = items[i];
+                if (pref.ForgottenOnReset) pref.Reset();
                 if (!Resettable(pref) || pref.IsDefault) continue;
                 pref.Reset();
                 count++;
             }
             if (count == 0) return 0;
-            var handler = AfterReset;
-            if (handler != null)
-            {
-                try { handler(); }
-                catch (Exception e) { Log.Error(Name, "Reset handler failed: " + e); }
-            }
             Save();
             return count;
         }
@@ -256,26 +271,132 @@ namespace MoreSledders
             return pref.Cvar + " \"" + pref.ValueText.Replace("\"", "'") + "\"";
         }
 
-        public static string ResetEverything()
+        private static string BackupPath(int n)
         {
-            var path = Path.Combine(Boot.ConfigDir ?? ".", BackupFile);
-            if (!AnyChangedAnywhere) return path;
+            return Path.Combine(Boot.ConfigDir ?? ".", n == 0 ? BackupFile : "before_reset_" + (n + 1) + ".cfg");
+        }
+
+        internal static bool CanUndo { get { return File.Exists(BackupPath(0)); } }
+
+        private static string Backup(IEnumerable<Prefs> groups)
+        {
             var lines = new List<string>();
-            foreach (var pref in Cvars())
-                if (!pref.IsDefault) lines.Add(CfgLine(pref));
+            foreach (var group in groups)
+                foreach (var pref in group.items)
+                {
+                    if (pref.IsDefault) continue;
+                    if (pref.ForgottenOnReset) lines.Add("restore_saved \"" + group.Name + "\" " + pref.Key + " \"" + pref.ValueText.Replace("\"", "'") + "\"");
+                    else if (Resettable(pref)) lines.Add(CfgLine(pref));
+                }
             try
             {
-                File.WriteAllLines(path, lines.ToArray());
+                for (int i = BackupsKept - 1; i > 0; i--)
+                {
+                    if (!File.Exists(BackupPath(i - 1))) continue;
+                    if (File.Exists(BackupPath(i))) File.Delete(BackupPath(i));
+                    File.Move(BackupPath(i - 1), BackupPath(i));
+                }
+                File.WriteAllLines(BackupPath(0), lines.ToArray());
+                return BackupPath(0);
             }
             catch (Exception e)
             {
                 Log.Warn("Prefs", "Could not write " + BackupFile + ", nothing was reset: " + e.Message);
                 return null;
             }
+        }
+
+        internal static void ForgetBackup()
+        {
+            for (int i = 0; i < BackupsKept; i++)
+            {
+                if (File.Exists(BackupPath(i))) File.Delete(BackupPath(i));
+                if (i + 1 < BackupsKept && File.Exists(BackupPath(i + 1))) File.Move(BackupPath(i + 1), BackupPath(i));
+            }
+        }
+
+        public static string ResetEverything()
+        {
+            if (!AnyChangedAnywhere) return BackupPath(0);
+            var path = Backup(registry.ToArray());
+            if (path == null) return null;
             var count = 0;
-            foreach (var group in registry.ToArray()) count += group.ResetAll();
-            Log.Info("Prefs", "Reset " + count + " settings to default. The old values are in MoreSledders/Config/" + BackupFile + ", exec " + Path.GetFileNameWithoutExtension(BackupFile) + " puts them back");
+            foreach (var group in registry.ToArray()) count += group.ResetGroup();
+            Log.Info("Prefs", "Reset " + count + " settings to default. exec " + Path.GetFileNameWithoutExtension(BackupFile) + " puts the old values back");
             return path;
+        }
+
+        internal static bool RestoreSaved(string group, string key, string text)
+        {
+            foreach (var prefs in registry)
+                foreach (var pref in prefs.items)
+                    if (pref.ForgottenOnReset && prefs.Name == group && pref.Key == key) return pref.TrySet(text);
+            return false;
+        }
+
+        internal static void Migrate()
+        {
+            var dir = Boot.ConfigDir ?? ".";
+            var stamp = Path.Combine(dir, "layout.txt");
+            try
+            {
+                int have;
+                if (File.Exists(stamp) && int.TryParse(File.ReadAllText(stamp).Trim(), out have) && have >= Layout) return;
+                var files = Directory.GetFiles(dir, "*.cfg");
+                if (files.Length > 0)
+                {
+                    var copy = Path.Combine(dir, "before-" + Boot.Version);
+                    Directory.CreateDirectory(copy);
+                    foreach (var file in files) File.Copy(file, Path.Combine(copy, Path.GetFileName(file)), true);
+                    Log.Info("Prefs", "Copied the settings from the last version to " + copy);
+                    var corner = Peek(dir, "Fun", "hud_corner");
+                    if (corner != null) Poke(dir, "Menu", "readouts", corner);
+                    if (string.Equals(Peek(dir, "Developer", "net_graph"), "true", StringComparison.OrdinalIgnoreCase)) Poke(dir, "Performance", "fps_hud", "true");
+                    if (!string.Equals(Peek(dir, "World", "lock_weather"), "true", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(Peek(dir, "World", "weather"))) Poke(dir, "World", "weather", "Forecast");
+                }
+                File.WriteAllText(stamp, Layout.ToString());
+            }
+            catch (Exception e)
+            {
+                Log.Warn("Prefs", "Could not copy the old settings aside: " + e.Message);
+            }
+        }
+
+        private static string Peek(string dir, string group, string key)
+        {
+            var file = Path.Combine(dir, group + ".cfg");
+            if (!File.Exists(file)) return null;
+            foreach (var line in File.ReadAllLines(file))
+            {
+                var cut = line.IndexOf('=');
+                if (cut > 0 && string.Equals(line.Substring(0, cut).Trim(), key, StringComparison.OrdinalIgnoreCase)) return line.Substring(cut + 1).Trim();
+            }
+            return null;
+        }
+
+        private static void Poke(string dir, string group, string key, string value)
+        {
+            var file = Path.Combine(dir, group + ".cfg");
+            var lines = new List<string>();
+            if (File.Exists(file))
+                foreach (var line in File.ReadAllLines(file))
+                    if (!line.StartsWith(key + " ", StringComparison.OrdinalIgnoreCase)) lines.Add(line);
+            lines.Add(key + " = " + value);
+            File.WriteAllLines(file, lines.ToArray());
+        }
+
+        internal Pref<T> Session<T>(Pref<T> pref)
+        {
+            pref.Temporary = true;
+            string text;
+            if (stored.TryGetValue(pref.Key, out text))
+            {
+                stored.Remove(pref.Key);
+                if (!pref.IsDefault) Log.Info(Name, pref.Label + " was left at " + text + ". It now starts at " + pref.DefaultText + " every time");
+                dirty = true;
+            }
+            pref.SetSilently(pref.Default);
+            return pref;
         }
 
         public static string CvarName(string group, string key)
@@ -317,7 +438,7 @@ namespace MoreSledders
         {
             foreach (var existing in items)
                 if (existing.Key == key && existing is Pref<T>) return (Pref<T>)existing;
-            var pref = new Pref<T> { Key = key, Label = label ?? key, Kind = kind, Hint = hint, Default = def, Owner = this, Min = float.MinValue, Max = float.MaxValue, Cvar = CvarName(Name, key) };
+            var pref = new Pref<T> { LowestSet = float.NaN, Key = key, Label = label ?? key, Kind = kind, Hint = hint, Default = def, Owner = this, Min = float.MinValue, Max = float.MaxValue, Cvar = CvarName(Name, key) };
             pref.SetSilently(def);
             string text;
             if (stored.TryGetValue(key, out text)) pref.Deserialize(text);
@@ -339,8 +460,14 @@ namespace MoreSledders
             pref.Max = max;
             pref.Format = format;
             pref.Default = Math.Max(min, Math.Min(max, def));
-            if (had) pref.Deserialize(text);
-            else pref.SetSilently(pref.Default);
+            if (!had || !pref.Load(text)) pref.SetSilently(pref.Default);
+            return pref;
+        }
+
+        internal Pref<float> GameSlider(string key, float unset, float min, float max, string label, string format, string hint = null)
+        {
+            var pref = Slider(key, unset, unset, max, label, format, hint);
+            pref.LowestSet = min;
             return pref;
         }
 
@@ -360,6 +487,15 @@ namespace MoreSledders
         }
 
         public Pref<string> Choice(string key, string def, string[] options, string label = null, string hint = null)
+        {
+            var pref = OpenChoice(key, def, options, label, hint);
+            if (Array.IndexOf(options, pref.Value) >= 0) return pref;
+            Log.Warn(Name, pref.Label + " was set to \"" + pref.Value + "\", which is not one of the choices. Using " + def);
+            pref.Value = def;
+            return pref;
+        }
+
+        internal Pref<string> OpenChoice(string key, string def, string[] options, string label, string hint)
         {
             var pref = Add(key, def, label, PrefKind.Choice, hint);
             pref.Options = options;
@@ -387,35 +523,68 @@ namespace MoreSledders
             dirty = false;
             try
             {
-                foreach (var pref in items) stored[pref.Key] = pref.Serialize();
+                if (unreadable)
+                {
+                    if (File.Exists(path)) File.Copy(path, path + ".unreadable", true);
+                    unreadable = false;
+                }
+                foreach (var pref in items)
+                    if (!pref.Temporary) stored[pref.Key] = pref.Serialize();
                 var lines = new List<string>();
                 lines.Add("[" + Name + "]");
                 foreach (var pair in stored) lines.Add(pair.Key + " = " + pair.Value);
-                File.WriteAllLines(path, lines.ToArray());
+                var next = path + ".new";
+                File.WriteAllLines(next, lines.ToArray());
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(next, path);
             }
             catch (Exception e)
             {
-                Log.Warn(Name, "Could not save settings: " + e.Message);
+                if (e is IOException || e is UnauthorizedAccessException) Log.Warn(Name, "Could not save settings: " + e.Message);
+                else Log.Once(Name, "Could not save settings", e);
+                if (toldNotSaved) return;
+                toldNotSaved = true;
+                Toasts.Show("Your settings can't be saved. The console has the reason.", Toasts.Kind.Error);
             }
+        }
+
+        private static bool toldNotSaved;
+
+        internal static readonly List<string> Damaged = new List<string>();
+
+        private void Unreadable()
+        {
+            unreadable = true;
+            if (!Damaged.Contains(Name)) Damaged.Add(Name);
         }
 
         private void Load()
         {
             try
             {
-                if (!File.Exists(path)) return;
-                foreach (var raw in File.ReadAllLines(path))
+                var from = File.Exists(path) ? path : path + ".new";
+                if (!File.Exists(from)) return;
+                var number = 0;
+                var bad = 0;
+                foreach (var raw in File.ReadAllLines(from))
                 {
+                    number++;
                     var line = raw.Trim();
                     if (line.Length == 0 || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
                     var split = line.IndexOf('=');
-                    if (split <= 0) continue;
+                    if (split <= 0)
+                    {
+                        if (bad++ == 0) Log.Warn(Name, "Line " + number + " of " + Path.GetFileName(path) + " makes no sense and was skipped");
+                        Unreadable();
+                        continue;
+                    }
                     stored[line.Substring(0, split).Trim()] = line.Substring(split + 1).Trim();
                 }
             }
             catch (Exception e)
             {
-                Log.Warn(Name, "Could not read settings: " + e.Message);
+                Unreadable();
+                Log.Warn(Name, "Could not read settings, using defaults. The file is kept as " + Path.GetFileName(path) + ".unreadable: " + e.Message);
             }
         }
     }

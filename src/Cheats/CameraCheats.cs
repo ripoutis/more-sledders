@@ -36,12 +36,15 @@ namespace MoreSledders
         private readonly List<Rigidbody> frozen = new List<Rigidbody>();
         private CursorLockMode savedLock;
         private bool savedVisible;
-        private readonly List<Canvas> hidden = new List<Canvas>();
-        private float nextHudScan;
         private float speedShownUntil;
+        private static CameraCheats active;
+
+        internal static bool Out { get { return active != null && active.mode != Mode.Off; } }
+        internal static float LookSpeed { get { return active == null ? 1f : active.lookSpeed.Value; } }
 
         public override void OnLoad()
         {
+            active = this;
             freeSpeed = Prefs.Slider("free_speed", 14f, 1f, 150f, "Freecam speed", "0", "Scroll while flying to change it, Shift or L3 for 4x");
             lookSpeed = Prefs.Slider("look_speed", 1f, 0.2f, 4f, "Look sensitivity", "0.00");
             smoothing = Prefs.Slider("smoothing", 0.5f, 0f, 0.95f, "Smoothing", "0.00", "Higher glides more, good for clips");
@@ -51,12 +54,12 @@ namespace MoreSledders
             orbitDistance = Prefs.Slider("orbit_distance", 10f, 3f, 60f, "Orbit distance", "0");
             orbitHeight = Prefs.Slider("orbit_height", 3f, -1f, 30f, "Orbit height", "0.0");
             orbitSpeed = Prefs.Slider("orbit_speed", 14f, -90f, 90f, "Orbit speed", "0", "Degrees per second, negative goes the other way");
-            hideHud = Prefs.Toggle("hide_hud", false, "Hide the game HUD", "Clean frames for screenshots and clips");
-            hideToasts = Prefs.Toggle("hide_toasts", false, "Hide More Sledders popups too");
+            hideHud = Prefs.Session(Prefs.Toggle("hide_hud", false, "Hide the HUD", "Minimap, gauges, prompts and the More Sledders readouts"));
+            hideToasts = Prefs.Toggle("hide_toasts", false, "Hide popups too", "While the HUD is hidden or the camera is out");
             freeKey = Prefs.Keybind("key_free", Key.F6, "Toggle freecam");
             specKey = Prefs.Keybind("key_spec", Key.F7, "Spectate next rider");
             orbitKey = Prefs.Keybind("key_orbit", Key.F8, "Toggle orbit cam");
-            hudKey = Prefs.Keybind("key_hud", Key.F9, "Toggle game HUD");
+            hudKey = Prefs.Keybind("key_hud", Key.F9, "Hide the HUD");
             freePad = Prefs.PadBind("pad_free", PadButton.None, "Toggle freecam");
             specPad = Prefs.PadBind("pad_spec", PadButton.None, "Spectate next rider");
             Game.SledChanged += s => Unfreeze();
@@ -71,8 +74,7 @@ namespace MoreSledders
         {
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;
             SetMode(Mode.Off);
-            ShowHud();
-            Toasts.Muted = false;
+            HideHud.Set("camera", false);
         }
 
         private static Behaviour FindBrain(Camera c)
@@ -179,9 +181,7 @@ namespace MoreSledders
 
         public override void OnUpdate()
         {
-            if (hideHud.Value) HideHud();
-            else if (hidden.Count > 0) ShowHud();
-            Toasts.Muted = hideToasts.Value && (hideHud.Value || mode != Mode.Off);
+            HideHud.Set("camera", hideHud.Value);
 
             if (!Menu.InputTaken)
             {
@@ -235,7 +235,7 @@ namespace MoreSledders
                         }
                     }
                 }
-                catch
+                catch (InvalidOperationException)
                 {
                 }
                 if (Keys.Held(Key.W)) move.z += 1f;
@@ -257,7 +257,7 @@ namespace MoreSledders
                         move.y += pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
                         if (pad.leftStickButton.isPressed) fast = true;
                     }
-                    catch
+                    catch (InvalidOperationException)
                     {
                     }
                 }
@@ -309,41 +309,16 @@ namespace MoreSledders
             c.transform.SetPositionAndRotation(camPos, camRot);
         }
 
-        private void HideHud()
+        internal static bool HidesPopups
         {
-            if (Time.unscaledTime < nextHudScan) return;
-            nextHudScan = Time.unscaledTime + 1f;
-            try
-            {
-                foreach (var canvas in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
-                {
-                    if (canvas == null || !canvas.enabled || !canvas.isRootCanvas || canvas.renderMode == RenderMode.WorldSpace) continue;
-                    canvas.enabled = false;
-                    hidden.Add(canvas);
-                }
-            }
-            catch
-            {
-            }
+            get { return active != null && active.Enabled && active.hideToasts.Value && (active.hideHud.Value || active.mode != Mode.Off); }
         }
 
-        private void ShowHud()
+        public override void OnHud(Hud hud)
         {
-            foreach (var canvas in hidden)
-                if (canvas != null) canvas.enabled = true;
-            hidden.Clear();
-            nextHudScan = 0f;
-        }
-
-        public override void OnGUI()
-        {
-            if (mode != Mode.Free || Menu.IsOpen || Toasts.Muted || !Draw.Repaint) return;
-            var text = Time.unscaledTime < speedShownUntil ? "FREECAM  " + Mathf.RoundToInt(freeSpeed.Value) + " m/s" : "FREECAM";
-            var w = Draw.Width(text, 13, true) + Draw.S(34);
-            var r = new Rect((Screen.width - w) / 2f, Draw.S(22), w, Draw.S(30));
-            Draw.Box(r, Theme.Fade(Theme.Window, 0.8f), r.height / 2f);
-            Draw.Circle(new Vector2(r.x + Draw.S(15), r.center.y), Draw.S(3.5f), Theme.Accent);
-            Draw.Text(new Rect(r.x + Draw.S(25), r.y, w, r.height), text, 13, Theme.Text, Anchor.Left, true);
+            if (mode == Mode.Free) hud.Status("Freecam", Time.unscaledTime < speedShownUntil ? Mathf.RoundToInt(freeSpeed.Value) + " m/s" : null);
+            else if (mode == Mode.Spectate && target != null) hud.Status("Watching " + target.Name, null);
+            else if (mode == Mode.Orbit) hud.Status("Orbit camera", null);
         }
 
         private static string Bind(Pref<Key> key)
@@ -354,12 +329,9 @@ namespace MoreSledders
         public override void OnMenu(Page p)
         {
             p.Section("Camera", mode == Mode.Off ? "following your sled" : mode == Mode.Free ? "freecam" : mode == Mode.Spectate ? "watching " + (target != null ? target.Name : "") : "orbiting you");
-            var act = p.ButtonGrid(2, new[] { mode == Mode.Free ? "Stop freecam" : "Freecam", mode == Mode.Orbit ? "Stop orbit" : "Orbit my sled", "Back to normal", hideHud.Value ? "Show HUD" : "Hide HUD" },
-                new[] { Bind(freeKey), Bind(orbitKey), "camera follows you", Bind(hudKey) });
+            var act = p.ButtonGrid(2, new[] { mode == Mode.Free ? "Stop freecam" : "Freecam", mode == Mode.Orbit ? "Stop orbit" : "Orbit my sled" }, new[] { Bind(freeKey), Bind(orbitKey) });
             if (act == 0) SetMode(mode == Mode.Free ? Mode.Off : Mode.Free);
             if (act == 1) SetMode(mode == Mode.Orbit ? Mode.Off : Mode.Orbit);
-            if (act == 2) SetMode(Mode.Off);
-            if (act == 3) hideHud.Value = !hideHud.Value;
             p.Toggle(freezeSled);
             p.Toggle(hideHud);
             p.Toggle(hideToasts);

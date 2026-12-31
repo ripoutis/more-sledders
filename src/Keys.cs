@@ -74,7 +74,7 @@ namespace MoreSledders
                 KeyControl control = keyboard[key];
                 return control != null && control.isPressed;
             }
-            catch
+            catch (InvalidOperationException)
             {
                 return false;
             }
@@ -88,7 +88,7 @@ namespace MoreSledders
                 var keyboard = Keyboard.current;
                 return keyboard != null && keyboard.enabled && keyboard[key].wasPressedThisFrame;
             }
-            catch
+            catch (InvalidOperationException)
             {
                 return false;
             }
@@ -109,7 +109,38 @@ namespace MoreSledders
             return slot;
         }
 
-        private static void Sync()
+        internal static bool Is(InputControl control, Key key)
+        {
+            var c = control as KeyControl;
+            return c != null && key != Key.None && c.keyCode == key;
+        }
+
+        internal static bool RawPressed(Key key)
+        {
+            return PressedThisFrame(key);
+        }
+
+        internal static bool RawHeld(Key key)
+        {
+            return Raw(key);
+        }
+
+        internal static Key AnyPressed()
+        {
+            var keyboard = Keyboard.current;
+            if (keyboard == null || !keyboard.anyKey.wasPressedThisFrame) return Key.None;
+            foreach (var control in keyboard.allKeys)
+                if (control != null && control.keyCode != Key.None && control.wasPressedThisFrame) return control.keyCode;
+            return Key.None;
+        }
+
+        internal static bool AnyHeld()
+        {
+            var keyboard = Keyboard.current;
+            return keyboard != null && keyboard.anyKey.isPressed;
+        }
+
+        internal static void Sync()
         {
             if (frame == Time.frameCount) return;
             frame = Time.frameCount;
@@ -147,8 +178,9 @@ namespace MoreSledders
                     if (element != null && IsTextInput(element)) return true;
                 }
             }
-            catch
+            catch (Exception e)
             {
+                Log.Once("Keys", "checking for a focused text box", e);
             }
             return false;
         }
@@ -278,16 +310,7 @@ namespace MoreSledders
             else if (t.StartsWith("num") && !t.StartsWith("numpad") && !t.StartsWith("numlock") && t.Length > 3) t = "numpad" + t.Substring(3);
             int number;
             if (int.TryParse(t, out number)) return false;
-            try
-            {
-                key = (Key)Enum.Parse(typeof(Key), t, true);
-                return key != Key.None || t == "none";
-            }
-            catch
-            {
-                key = Key.None;
-                return false;
-            }
+            return Enum.TryParse(t, true, out key) && (key != Key.None || t == "none");
         }
 
         public static Key FromKeyCode(KeyCode code)
@@ -306,14 +329,8 @@ namespace MoreSledders
             var name = code.ToString();
             if (name.StartsWith("Alpha")) name = "Digit" + name.Substring(5);
             else if (name.StartsWith("Keypad")) name = "Numpad" + name.Substring(6);
-            try
-            {
-                return (Key)Enum.Parse(typeof(Key), name, true);
-            }
-            catch
-            {
-                return Key.None;
-            }
+            Key key;
+            return Enum.TryParse(name, true, out key) ? key : Key.None;
         }
 
         public static bool Matches(Event e, Key key)

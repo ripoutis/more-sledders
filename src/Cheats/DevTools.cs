@@ -24,13 +24,7 @@ namespace MoreSledders
         private int rootsFrame = -1;
         private Material lineMat;
         private bool matTried;
-        private float fpsTimer, fps, frameMs;
-        private int fpsFrames;
-        private readonly string[] posLines = new string[4];
-        private readonly string[] netLines = new string[3];
-        private int netCount;
-        private bool hasPos;
-        private float posAt = -10f, netAt = -10f;
+        private float pingAt = -10f;
         private object pinged;
         private GameObject boundsFor;
         private Bounds pickBounds;
@@ -40,9 +34,9 @@ namespace MoreSledders
 
         public override void OnLoad()
         {
-            showPos = Prefs.Toggle("cl_showpos", false, "Show position", "Position, angles and speed in the top left, like cl_showpos");
-            netGraph = Prefs.Toggle("net_graph", false, "Frame stats", "Frame rate, frame time and rider count in the bottom right, plus your ping when online");
-            pickKey = Prefs.Keybind("key_pick", Key.None, "Pick under crosshair", "Selects the object in the middle of the screen");
+            showPos = Prefs.Toggle("cl_showpos", false, "Show position", "Position, angles and speed of your sled, or of the camera when you have none");
+            netGraph = Prefs.Toggle("net_graph", false, "Show riders and ping");
+            pickKey = Prefs.Keybind("key_pick", Key.None, "Pick key", "Selects the object in the middle of the screen");
             outlinePick = Prefs.Toggle("outline_pick", false, "Outline the picked object", "Draws a white box around it");
             colliders = Prefs.Toggle("show_colliders", false, "Show colliders", "Bounding boxes of colliders around you, solid ones in green");
             triggers = Prefs.Toggle("show_triggers", false, "Include triggers", "Trigger volumes in yellow");
@@ -60,14 +54,9 @@ namespace MoreSledders
 
         public override void OnUpdate()
         {
-            fpsFrames++;
-            fpsTimer += Time.unscaledDeltaTime;
-            if (fpsTimer >= 0.5f)
+            if (Time.unscaledTime - pingAt >= 0.5f)
             {
-                fps = fpsFrames / fpsTimer;
-                frameMs = fpsTimer * 1000f / fpsFrames;
-                fpsFrames = 0;
-                fpsTimer = 0f;
+                pingAt = Time.unscaledTime;
                 SyncPing();
             }
             if (!Menu.InputTaken && Keys.Pressed(pickKey.Value)) DoPick();
@@ -116,88 +105,45 @@ namespace MoreSledders
 
         public override void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint || RideCheats.PhotoOpen) return;
+            if (!Draw.Repaint || !GameScreen.Riding || RideCheats.PhotoOpen) return;
             if (colliders.Value || (outlinePick.Value && picked != null)) DrawBoxes();
-            if (showPos.Value) DrawShowPos();
-            if (netGraph.Value) DrawNetGraph();
         }
 
-        private static void Shadowed(Rect r, string text, Anchor anchor)
+        public override void OnHud(Hud hud)
         {
-            Draw.Text(new Rect(r.x + 1f, r.y + 1f, r.width, r.height), text, 14, new Color(0f, 0f, 0f, 0.85f), anchor);
-            Draw.Text(r, text, 14, Theme.Text, anchor);
+            if (showPos.Value) Position(hud);
+            if (!netGraph.Value) return;
+            var online = ServerNet.InSession;
+            var table = online ? ServerNet.Table : null;
+            hud.Readout("riders", "Riders", (table != null ? table.Count + 1 : 1).ToString());
+            if (!online) return;
+            var ping = ServerNet.Ping;
+            hud.Readout("ping", "Ping", ping == null ? "measuring" : ping + " ms");
         }
 
-        private void DrawShowPos()
-        {
-            var now = Time.unscaledTime;
-            if (now - posAt >= 0.1f)
-            {
-                posAt = now;
-                hasPos = FillPos();
-            }
-            if (!hasPos) return;
-            var lh = Draw.S(18);
-            var w = Draw.S(360);
-            for (int i = 0; i < posLines.Length; i++)
-                Shadowed(new Rect(Draw.S(12), Draw.S(10) + lh * i, w, lh), posLines[i], Anchor.Left);
-        }
-
-        private bool FillPos()
+        private static void Position(Hud hud)
         {
             Vector3 pos;
             Quaternion rot;
-            float speed = 0f;
-            string name;
             if (Game.HasSled)
             {
                 pos = Game.Position;
                 rot = Game.Rotation;
-                var b = Game.Body;
-                if (b != null) speed = b.linearVelocity.magnitude;
-                name = Game.SledName;
             }
             else
             {
                 var cam = Camera.main;
-                if (cam == null) return false;
+                if (cam == null) return;
                 pos = cam.transform.position;
                 rot = cam.transform.rotation;
-                name = "camera";
             }
             var e = rot.eulerAngles;
-            var fwd = rot * Vector3.forward;
-            posLines[0] = "name: " + name;
-            posLines[1] = "pos: " + pos.x.ToString("0.00") + " " + pos.y.ToString("0.00") + " " + pos.z.ToString("0.00");
-            posLines[2] = "ang: " + e.x.ToString("0") + " " + e.y.ToString("0") + " " + e.z.ToString("0") + " (" + Game.Heading(Vector3.zero, fwd) + ")";
-            posLines[3] = "vel: " + (speed * 3.6f).ToString("0") + " km/h";
-            return true;
-        }
-
-        private void DrawNetGraph()
-        {
-            var now = Time.unscaledTime;
-            if (now - netAt >= 0.25f)
-            {
-                netAt = now;
-                var online = ServerNet.InSession;
-                var table = online ? ServerNet.Table : null;
-                var riders = table != null ? table.Count + 1 : Game.HasSled ? 1 : 0;
-                netLines[0] = "fps: " + fps.ToString("0") + "  " + frameMs.ToString("0.0") + " ms";
-                netLines[1] = "riders: " + riders;
-                netCount = 2;
-                if (online)
-                {
-                    var ping = ServerNet.Ping;
-                    netLines[netCount++] = "ping: " + (ping == null ? "measuring" : ping + " ms");
-                }
-            }
-            var lh = Draw.S(18);
-            var w = Draw.S(260);
-            var x = Screen.width - w - Draw.S(14);
-            var y0 = Screen.height - Draw.S(14) - lh * netCount;
-            for (int i = 0; i < netCount; i++)
-                Shadowed(new Rect(x, y0 + lh * i, w, lh), netLines[i], Anchor.Right);
+            hud.Readout("pos", "Position", pos.x.ToString("0.0") + "  " + pos.y.ToString("0.0") + "  " + pos.z.ToString("0.0"));
+            hud.Readout("ang", "Angles", Mathf.DeltaAngle(0f, e.x).ToString("0") + "  " + e.y.ToString("0") + "  " + Mathf.DeltaAngle(0f, e.z).ToString("0") + "  " + Game.Heading(Vector3.zero, rot * Vector3.forward));
+            var body = Game.HasSled ? Game.Body : null;
+            if (body == null) return;
+            var v = body.linearVelocity;
+            hud.Readout("vel", "Velocity", v.magnitude.ToString("0.0") + " m/s, " + Mathf.Abs(v.y).ToString("0.0") + (v.y < -0.05f ? " down" : " up"));
         }
 
         private bool EnsureMat()

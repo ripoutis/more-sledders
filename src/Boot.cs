@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Doorstop
 {
@@ -29,13 +30,37 @@ namespace MoreSledders
         public static string ConfigDir { get; private set; }
         public static string LogsDir { get; private set; }
 
+        internal static string Loader { get; private set; }
+        internal static string Notice { get; private set; }
+
         private static bool started;
         private static bool unityReady;
+        private static string step = "looking for its own folder";
 
         public static void Start()
         {
-            if (started) return;
+            if (!Prepare("Doorstop")) return;
+            try
+            {
+                step = "hooking into the game";
+                PatchUnity();
+            }
+            catch (Exception e)
+            {
+                Crash(e);
+            }
+        }
+
+        public static void StartFrom(string loader)
+        {
+            if (Prepare(loader)) UnityReady();
+        }
+
+        private static bool Prepare(string loader)
+        {
+            if (started) return false;
             started = true;
+            Loader = loader;
             try
             {
                 Root = Path.GetDirectoryName(Path.GetFullPath(typeof(Boot).Assembly.Location));
@@ -52,37 +77,74 @@ namespace MoreSledders
                 ModsDir = Path.Combine(Root, "Mods");
                 ConfigDir = Path.Combine(Root, "Config");
                 LogsDir = Path.Combine(Root, "Logs");
-                var old = Migrate(Path.Combine(GameRoot, "Sleep")) ? "Sleep" : Migrate(Path.Combine(GameRoot, "MegaCheats")) ? "MegaCheats" : null;
+                AppDomain.CurrentDomain.AssemblyResolve += Resolve;
+                Log.Info("Loader", "More Sledders " + Version + " starting through " + loader);
+                Log.Info("Loader", "Game: " + GameRoot);
+
+                step = "opening its log";
+                Directory.CreateDirectory(LogsDir);
+                Log.Open(LogsDir);
+                if (Log.FilePath == null) Log.Warn("Loader", "No log file: " + Log.OpenError);
+
+                step = "checking its own files";
+                CheckFiles();
+                step = "bringing over old settings";
+                if (!Migrate("Sleep")) Migrate("MegaCheats");
+                step = "making its folders";
                 Directory.CreateDirectory(ModsDir);
                 Directory.CreateDirectory(ConfigDir);
-                Directory.CreateDirectory(LogsDir);
-
-                AppDomain.CurrentDomain.AssemblyResolve += Resolve;
-                Log.Open(Path.Combine(LogsDir, "latest.log"));
-                Log.Info("Loader", "More Sledders " + Version + " starting");
-                Log.Info("Loader", "Game: " + GameRoot);
-                if (old != null) Log.Info("Loader", "Brought settings, spots and mods over from " + old);
-                PatchUnity();
+                return true;
             }
             catch (Exception e)
             {
                 Crash(e);
+                return false;
             }
         }
 
-        private static bool Migrate(string old)
+        private static readonly string[] needed = { "0Harmony", "Mono.Cecil", "MonoMod.Utils", "MonoMod.RuntimeDetour" };
+
+        private static void CheckFiles()
         {
+            var loaded = AppDomain.CurrentDomain.GetAssemblies();
+            foreach (var name in needed)
+            {
+                if (Array.Exists(loaded, a => a.GetName().Name == name)) continue;
+                var path = Path.Combine(CoreDir, name + ".dll");
+                if (!File.Exists(path)) throw new FileNotFoundException("missing", Path.Combine("MoreSledders", "core", name + ".dll"));
+                AssemblyName.GetAssemblyName(path);
+            }
+        }
+
+        private static bool Migrate(string name)
+        {
+            var old = Path.Combine(GameRoot, name);
+            if (Directory.Exists(ConfigDir) || !Directory.Exists(Path.Combine(old, "Config"))) return false;
+            var half = ConfigDir + ".new";
             try
             {
-                if (Directory.Exists(ConfigDir) || !Directory.Exists(Path.Combine(old, "Config"))) return false;
-                Copy(Path.Combine(old, "Config"), ConfigDir);
+                if (Directory.Exists(half)) Directory.Delete(half, true);
                 if (Directory.Exists(Path.Combine(old, "Mods"))) Copy(Path.Combine(old, "Mods"), ModsDir);
+                Copy(Path.Combine(old, "Config"), half);
+                Directory.Move(half, ConfigDir);
+                Log.Info("Loader", "Brought settings, spots and mods over from " + name);
                 return true;
             }
-            catch
+            catch (IOException e)
             {
-                return false;
+                NotMigrated(name, e);
             }
+            catch (UnauthorizedAccessException e)
+            {
+                NotMigrated(name, e);
+            }
+            return false;
+        }
+
+        private static void NotMigrated(string name, Exception e)
+        {
+            Notice = "Your " + name + " settings could not be copied: " + e.Message;
+            Log.Error("Loader", Notice + "\n" + e);
         }
 
         private static void Copy(string from, string to)
@@ -151,7 +213,9 @@ namespace MoreSledders
             unityReady = true;
             try
             {
+                step = "starting inside the game";
                 CreateHost();
+                File.Delete(Path.Combine(LogsDir, Report));
             }
             catch (Exception e)
             {
@@ -165,16 +229,71 @@ namespace MoreSledders
             Host.Create();
         }
 
+        private const string Report = "startup-error.txt";
+
+        internal static void Stop(string during, Exception e)
+        {
+            step = during;
+            Crash(e);
+        }
+
         private static void Crash(Exception e)
         {
-            try
+            var reason = Explain(e);
+            Log.Error("Loader", "Stopped while " + step + ". " + reason + "\n" + e);
+            var text = "More Sledders " + Version + " could not start.\r\n\r\nIt stopped while " + step + ".\r\n" + reason
+                + "\r\n\r\nTime: " + DateTime.Now + "\r\nStarted by: " + Loader + "\r\nGame: " + GameRoot + "\r\nMod: " + Root + "\r\nSystem: " + Environment.OSVersion
+                + "\r\n\r\n" + Log.Text() + "\r\n";
+            Console.Error.WriteLine(text);
+            string saved = null;
+            foreach (var dir in new[] { LogsDir, Root, GameRoot, Path.GetTempPath() })
             {
-                Log.Error("Loader", e.ToString());
-                var dir = LogsDir ?? Path.GetTempPath();
-                File.WriteAllText(Path.Combine(dir, "boot-error.txt"), DateTime.Now + "\n" + e);
+                if (saved != null || string.IsNullOrEmpty(dir)) continue;
+                try
+                {
+                    var path = Path.Combine(dir, Report);
+                    File.WriteAllText(path, text);
+                    saved = path;
+                }
+                catch (IOException problem)
+                {
+                    Console.Error.WriteLine("Could not write to " + dir + ": " + problem.Message);
+                }
+                catch (UnauthorizedAccessException problem)
+                {
+                    Console.Error.WriteLine("Could not write to " + dir + ": " + problem.Message);
+                }
             }
-            catch
+            Message.Show("More Sledders could not start, so Sledders runs without it.\n\n" + reason + (saved == null ? "" : "\n\nDetails are in " + saved));
+        }
+
+        private static string Explain(Exception e)
+        {
+            while (e.InnerException != null) e = e.InnerException;
+            var missing = e as FileNotFoundException;
+            if (missing != null) return "A file is missing: " + (string.IsNullOrEmpty(missing.FileName) ? missing.Message : missing.FileName) + ". Installing More Sledders again puts it back.";
+            if (e is UnauthorizedAccessException) return "The system did not allow it to write to its folder. " + e.Message;
+            var damaged = e as BadImageFormatException;
+            if (damaged != null && !string.IsNullOrEmpty(damaged.FileName)) return "A file is damaged: " + Path.GetFileName(damaged.FileName) + ". Installing More Sledders again puts it right.";
+            if (e is BadImageFormatException || e is TypeLoadException || e is MissingMemberException) return "A file does not fit this version of the game or is damaged. " + e.Message;
+            return e.Message;
+        }
+
+        private static class Message
+        {
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "MessageBoxW")]
+            private static extern int Box(IntPtr owner, string text, string title, uint kind);
+
+            internal static void Show(string text)
             {
+                try
+                {
+                    Box(IntPtr.Zero, text, "More Sledders", 0x10030);
+                }
+                catch (DllNotFoundException e)
+                {
+                    Console.Error.WriteLine(e.Message);
+                }
             }
         }
     }

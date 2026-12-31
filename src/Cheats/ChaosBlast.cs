@@ -69,9 +69,7 @@ namespace MoreSledders
             var anchor = Game.HasSled ? Game.Position : from;
             var reach = mod.reach.Value;
             var length = reach + Vector3.Distance(from, anchor);
-            int n;
-            try { n = Physics.SphereCastNonAlloc(from, 0.5f, cam.transform.forward, hits, length, ~0, QueryTriggerInteraction.Ignore); }
-            catch { return null; }
+            var n = Physics.SphereCastNonAlloc(from, 0.5f, cam.transform.forward, hits, length, ~0, QueryTriggerInteraction.Ignore);
             Riders();
             Rigidbody best = null;
             var bestDistance = float.MaxValue;
@@ -153,9 +151,7 @@ namespace MoreSledders
             }
             var center = Game.Position;
             var radius = mod.shockRadius.Value;
-            int n;
-            try { n = Physics.OverlapSphereNonAlloc(center, radius, near, ~0, QueryTriggerInteraction.Ignore); }
-            catch { n = 0; }
+            var n = Physics.OverlapSphereNonAlloc(center, radius, near, ~0, QueryTriggerInteraction.Ignore);
             Riders();
             touched.Clear();
             var moved = 0;
@@ -244,10 +240,7 @@ namespace MoreSledders
         {
             if (particlesSearched) return particleSource != null;
             particlesSearched = true;
-            ParticleSystem[] all;
-            try { all = Resources.FindObjectsOfTypeAll<ParticleSystem>(); }
-            catch { return false; }
-            foreach (var ps in all)
+            foreach (var ps in Resources.FindObjectsOfTypeAll<ParticleSystem>())
             {
                 if (ps == null || ps.main.loop) continue;
                 var n = ps.gameObject.name;
@@ -265,14 +258,18 @@ namespace MoreSledders
         {
             if (m == null) return true;
             try { return m.Invoke(vfx, new object[] { name }) is bool b && b; }
-            catch { return false; }
+            catch (Exception e)
+            {
+                Log.Once("Chaos", "reading a snow effect", e);
+                return false;
+            }
         }
 
         private static void Call(MethodInfo m, Component target, params object[] args)
         {
             if (m == null || target == null) return;
             try { m.Invoke(target, args); }
-            catch { }
+            catch (Exception e) { Log.Once("Chaos", "driving a snow effect", e); }
         }
 
         private void Emit(Vector3 pos, Vector3 dir, float strength)
@@ -333,7 +330,11 @@ namespace MoreSledders
             if (particleSource == null) return null;
             GameObject go;
             try { go = UnityEngine.Object.Instantiate(particleSource.gameObject); }
-            catch { return null; }
+            catch (Exception e)
+            {
+                Log.Once("Chaos", "copying a snow effect", e);
+                return null;
+            }
             go.name = "Chaos snow cloud";
             return new Puff { Go = go, Particles = go.GetComponent<ParticleSystem>() };
         }
@@ -350,8 +351,9 @@ namespace MoreSledders
                 vfx = go.AddComponent(vfxType);
                 assetProperty.SetValue(vfx, asset, null);
             }
-            catch
+            catch (Exception e)
             {
+                Log.Once("Chaos", "starting a game effect", e);
                 UnityEngine.Object.Destroy(go);
                 return null;
             }
@@ -359,7 +361,7 @@ namespace MoreSledders
             {
                 object q = null;
                 try { q = getInt.Invoke(vfxSource, new object[] { "_Quality" }); }
-                catch { }
+                catch (Exception e) { Log.Once("Chaos", "reading a snow effect", e); }
                 if (q is int) Call(setInt, vfx, "_Quality", (int)q);
             }
             return new Puff { Go = go, Vfx = vfx };

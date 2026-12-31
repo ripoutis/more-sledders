@@ -97,7 +97,7 @@ namespace MoreSledders
             {
                 var view = MapAccess.View;
                 try { R.Call(view, "CloseView", Type.EmptyTypes); }
-                catch { }
+                catch (Exception e) { MoreSledders.Log.Once("Travel", "closing the map", e); }
             }
         }
 
@@ -160,7 +160,7 @@ namespace MoreSledders
                 else Toasts.Show("Place a marker on the map first", Toasts.Kind.Error);
             }
 
-            p.Section("Saved spots", Scene);
+            p.Section("Saved spots");
             spotName = p.TextField("Name", spotName, "Spot " + (spots.Count(s => s.Scene == Scene) + 1));
             if (p.Button("Save this spot", ButtonKind.Primary)) SaveHere();
             foreach (var s in spots.Where(s => s.Scene == Scene).ToList())
@@ -188,7 +188,7 @@ namespace MoreSledders
             if (points.Count == 0) p.Note(list == "Markers" ? "No markers. Add some on the map." : "Nothing on this map yet.");
             foreach (var pt in points.Take(80))
             {
-                if (p.Item(pt.Name, pt.Kind + "  ·  " + Game.Distance(Vector3.Distance(here, pt.Position)), "Go") == 0)
+                if (p.Item(pt.Name, Game.Distance(Vector3.Distance(here, pt.Position)) + " " + Game.Heading(here, pt.Position) + (string.IsNullOrEmpty(pt.Kind) ? "" : ", " + pt.Kind), "Go") == 0)
                 {
                     if (pt.Exact) Game.TeleportExact(pt.Position + Vector3.up * 1f, pt.Rotation);
                     else Game.TeleportTo(pt.Position, pt.Rotation, pt.Name);

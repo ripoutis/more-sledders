@@ -32,5 +32,5 @@ public sealed class MyMod : SleddersMod
 - Mods get `Log`, `Prefs` and `Harmony`. Every pref is a cvar (`my_mod_on` here) and gets the reset row and "Reset this tab" for free.
 - `ConCommands.Add(name, help, run)` adds a console command, and `ConCommands.Run(line)` runs a line like the console would. The args you get leave out the command name. A mod can't replace a built-in command, and its commands go away when it unloads.
 - Build the tab with the `Page` calls (`Section`, `Toggle`, `Slider`, `Button`, `Buttons`, `ButtonGrid`, `Item`, `TextField`, `Keybind`, `Choice`, `Stat`, `Note`, `Pref`, `Custom`) and it gets the menu's look, pad navigation, search and pinning.
-- Skip your hotkeys while `Menu.InputTaken` is true, and hide your HUD while `Toasts.Muted` is true (photo mode or hidden HUD).
+- Skip your hotkeys while `Menu.InputTaken` is true, and draw your HUD in `OnHud`. It is only called while you ride with the HUD on, and `hud.Readout`, `hud.Status` and `hud.Panel` keep clear of the game's minimap, gauges and prompts.
 - Classes marked `[HarmonyPatch]` are patched on enable and unpatched on disable. A mod that keeps throwing gets turned off without taking the others down.

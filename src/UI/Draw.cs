@@ -7,7 +7,7 @@ namespace MoreSledders
     public static class Theme
     {
         public static Color Backdrop = Hex(0x000000, 0.8f);
-        public static Color Window = Hex(0x0c0d0f, 0.96f);
+        public static Color Window = Hex(0x0c0d0f, 1f);
         public static Color Sidebar = Hex(0x0c0d0f, 0.96f);
         public static Color Panel = Hex(0x141415, 0.98f);
         public static Color Tile = Hex(0x252525, 1f);
@@ -24,7 +24,7 @@ namespace MoreSledders
         public static Color Soft = Hex(0xbebebe, 1f);
         public static Color Muted = Hex(0x969696, 1f);
         public static Color Faint = Hex(0x6e6e6e, 1f);
-        public static Color Danger = Hex(0xff5a4f, 1f);
+        public static Color Danger = Hex(0xff7a6b, 1f);
         public static Color Good = Hex(0x9be36b, 1f);
         public static Color Warn = Hex(0xffaa46, 1f);
         public static Color Accent = Hex(0xf2ff2d, 1f);
@@ -77,6 +77,23 @@ namespace MoreSledders
 
         public static float S(float v) { return Mathf.Round(v * Scale); }
 
+        private static bool dropFocus;
+
+        internal static void DropFocus()
+        {
+            dropFocus = true;
+            GUIUtility.keyboardControl = 0;
+            GUIUtility.hotControl = 0;
+        }
+
+        internal static void SettleFocus()
+        {
+            if (!dropFocus) return;
+            dropFocus = false;
+            GUIUtility.keyboardControl = 0;
+            GUIUtility.hotControl = 0;
+        }
+
         public static bool Repaint { get { return Event.current.type == EventType.Repaint; } }
 
         public static float One { get { return Mathf.Max(1f, Mathf.Round(Scale)); } }
@@ -85,6 +102,12 @@ namespace MoreSledders
         {
             var g = GUI.color;
             return new Color(c.r * g.r, c.g * g.g, c.b * g.b, c.a * g.a);
+        }
+
+        internal static Color Ink(Color c)
+        {
+            if (QualitySettings.activeColorSpace != ColorSpace.Linear) return c;
+            return new Color(Mathf.LinearToGammaSpace(c.r), Mathf.LinearToGammaSpace(c.g), Mathf.LinearToGammaSpace(c.b), c.a);
         }
 
         public static void Box(Rect r, Color color, float radius)
@@ -244,7 +267,7 @@ namespace MoreSledders
         {
             if (!Repaint || string.IsNullOrEmpty(text) || color.a <= 0f) return;
             var style = Style(size, bold, anchor);
-            style.normal.textColor = color;
+            style.normal.textColor = Ink(color);
             GUI.Label(r, text, style);
         }
 
@@ -252,7 +275,7 @@ namespace MoreSledders
         {
             if (!Repaint || string.IsNullOrEmpty(text)) return;
             var style = Style(size, true, Anchor.Left, false, display);
-            style.normal.textColor = color;
+            style.normal.textColor = Ink(color);
             var x = at.x;
             foreach (var ch in text)
             {
@@ -280,7 +303,7 @@ namespace MoreSledders
         {
             if (!Repaint || string.IsNullOrEmpty(text) || color.a <= 0f) return;
             var style = Style(size, true, anchor, false, true);
-            style.normal.textColor = color;
+            style.normal.textColor = Ink(color);
             GUI.Label(r, text, style);
         }
 
@@ -296,8 +319,22 @@ namespace MoreSledders
             if (!Repaint || string.IsNullOrEmpty(text)) return;
             var style = Style(size, false, Anchor.Left, true);
             style.alignment = TextAnchor.UpperLeft;
-            style.normal.textColor = color;
+            style.normal.textColor = Ink(color);
             GUI.Label(r, text, style);
+        }
+
+        internal static void WrappedCenter(Rect r, string text, float size, Color color)
+        {
+            if (!Repaint || string.IsNullOrEmpty(text)) return;
+            var style = Style(size, false, Anchor.Center, true);
+            style.normal.textColor = Ink(color);
+            GUI.Label(r, text, style);
+        }
+
+        internal static void Picture(Rect r, Texture picture, float alpha)
+        {
+            if (!Repaint || picture == null) return;
+            GUI.DrawTexture(r, picture, ScaleMode.ScaleToFit, true, 0f, Tint(new Color(1f, 1f, 1f, alpha)), 0f, 0f);
         }
 
         public static float WrappedHeight(string text, float size, float width)
@@ -305,6 +342,52 @@ namespace MoreSledders
             if (string.IsNullOrEmpty(text)) return 0f;
             content.text = text;
             return Style(size, false, Anchor.Left, true).CalcHeight(content, width);
+        }
+
+        private static readonly Dictionary<string, string[]> wrapped = new Dictionary<string, string[]>();
+        private static int wrappedFor;
+
+        internal static string[] WrapLines(string text, float size, float width)
+        {
+            var style = Style(size, false, Anchor.Left);
+            var key = Mathf.RoundToInt(width) * 397 ^ style.fontSize ^ (style.font != null ? style.font.GetInstanceID() : 0);
+            if (key != wrappedFor || wrapped.Count > 4000)
+            {
+                wrapped.Clear();
+                wrappedFor = key;
+            }
+            string[] lines;
+            if (wrapped.TryGetValue(text, out lines)) return lines;
+            var list = new List<string>();
+            var start = 0;
+            while (start < text.Length)
+            {
+                var length = Fit(style, text, start, width);
+                if (start + length < text.Length)
+                {
+                    var space = text.LastIndexOf(' ', start + length, length);
+                    if (space > start) length = space - start;
+                }
+                list.Add(text.Substring(start, length));
+                start += length;
+                while (start < text.Length && text[start] == ' ') start++;
+            }
+            if (list.Count == 0) list.Add("");
+            wrapped[text] = lines = list.ToArray();
+            return lines;
+        }
+
+        private static int Fit(GUIStyle style, string text, int start, float width)
+        {
+            int low = 1, high = text.Length - start;
+            while (low < high)
+            {
+                var mid = (low + high + 1) / 2;
+                content.text = text.Substring(start, mid);
+                if (style.CalcSize(content).x <= width) low = mid;
+                else high = mid - 1;
+            }
+            return low;
         }
 
         public static float Width(string text, float size, bool bold = false)
@@ -348,10 +431,10 @@ namespace MoreSledders
 
         private static void Colors(GUIStyle style)
         {
-            style.normal.textColor = Theme.Text;
-            style.focused.textColor = Theme.Text;
-            style.hover.textColor = Theme.Text;
-            style.active.textColor = Theme.Text;
+            style.normal.textColor = Ink(Theme.Text);
+            style.focused.textColor = Ink(Theme.Text);
+            style.hover.textColor = Ink(Theme.Text);
+            style.active.textColor = Ink(Theme.Text);
             GUI.skin.settings.cursorColor = Theme.Accent;
             GUI.skin.settings.selectionColor = Theme.Fade(Theme.Accent, 0.35f);
         }
@@ -402,72 +485,70 @@ namespace MoreSledders
             Error
         }
 
-        private struct Toast
+        private sealed class Toast
         {
             public string Text;
             public Kind Kind;
             public float Born;
             public float Life;
+            public float Y;
         }
 
+        private const int Most = 3;
         private static readonly List<Toast> items = new List<Toast>();
         private static readonly List<Toast> shown = new List<Toast>();
         private static readonly object gate = new object();
+
+        public static bool Muted { get { return RideCheats.PhotoOpen || CameraCheats.HidesPopups; } }
 
         public static void Show(string text, Kind kind = Kind.Info)
         {
             if (string.IsNullOrEmpty(text)) return;
             lock (gate)
             {
-                items.Add(new Toast { Text = text, Kind = kind, Born = -1f, Life = Mathf.Min(9f, 3.2f + text.Length * 0.04f) });
-                if (items.Count > 5) items.RemoveAt(0);
+                foreach (var old in items)
+                    if (old.Text == text)
+                    {
+                        if (old.Born >= 0f) old.Born = float.MinValue;
+                        return;
+                    }
+                items.Add(new Toast { Text = text, Kind = kind, Born = -1f, Life = Mathf.Min(9f, 3.2f + text.Length * 0.04f), Y = -1f });
+                if (items.Count > Most) items.RemoveAt(0);
             }
         }
 
-        public static bool Muted;
-
-        internal static void OnGUI()
+        internal static void Paint(Hud hud)
         {
-            if (Muted) return;
             var now = Time.unscaledTime;
             lock (gate)
             {
-                for (int i = 0; i < items.Count; i++)
-                    if (items[i].Born < 0f)
-                    {
-                        var t = items[i];
-                        t.Born = now;
-                        items[i] = t;
-                    }
                 for (int i = items.Count - 1; i >= 0; i--)
+                {
+                    if (items[i].Born == float.MinValue) items[i].Born = now - 0.2f;
+                    else if (items[i].Born < 0f) items[i].Born = now;
                     if (now - items[i].Born > items[i].Life) items.RemoveAt(i);
+                }
                 shown.Clear();
                 shown.AddRange(items);
             }
-            if (shown.Count == 0 || !Draw.Repaint) return;
-            var left = Menu.DrawerOnRight && Menu.IsOpen;
-            var margin = Draw.S(24);
-            var maxW = Mathf.Min(Draw.S(420), Screen.width * 0.4f);
+            if (shown.Count == 0 || Muted) return;
+            var most = Mathf.Min(Draw.S(420), Screen.width * 0.4f);
             var padX = Draw.S(16);
-            var y = margin + (DevConsole.Visible && !Menu.IsOpen ? DevConsole.Bottom : 0f);
             var old = GUI.color;
-            for (int i = 0; i < shown.Count; i++)
+            foreach (var toast in shown)
             {
-                var toast = shown[i];
+                var textW = Mathf.Min(Draw.Width(toast.Text, 16), most - padX * 2f);
+                var textH = Mathf.Max(Draw.S(22), Draw.WrappedHeight(toast.Text, 16, textW + 1f));
+                Rect r;
+                if (!hud.Fit(HudSpot.TopRight, new Vector2(textW + padX * 2f, textH + Draw.S(20)), out r)) continue;
                 var age = now - toast.Born;
                 var alpha = Mathf.Clamp01(age / 0.2f) * Mathf.Clamp01((toast.Life - age) / 0.3f);
-                var slide = (1f - Anim.EaseOut(age / 0.2f)) * Draw.S(12);
-                var textW = Mathf.Min(Draw.Width(toast.Text, 16), maxW - padX * 2f);
-                var textH = Mathf.Max(Draw.S(22), Draw.WrappedHeight(toast.Text, 16, textW + 1f));
-                var w = textW + padX * 2f;
-                var h = textH + Draw.S(20);
-                var x = left ? margin - slide : Screen.width - margin - w + slide;
-                var r = new Rect(x, y, w, h);
+                toast.Y = toast.Y < 0f ? r.y : Mathf.Lerp(toast.Y, r.y, 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
+                r.y = Mathf.Round(toast.Y);
+                r.x += Mathf.Round((1f - Anim.EaseOut(age / 0.2f)) * Draw.S(12));
                 GUI.color = new Color(old.r, old.g, old.b, old.a * alpha);
-                Draw.Box(r, Theme.Panel, Draw.S(4));
-                var color = toast.Kind == Kind.Error ? Theme.Danger : Theme.Text;
-                Draw.Wrapped(new Rect(r.x + padX, r.y + Draw.S(10), textW + 1f, textH), toast.Text, 16, color);
-                y += h + Draw.S(8);
+                Draw.Round(r, Theme.Panel, 0f);
+                Draw.Wrapped(new Rect(r.x + padX, r.y + Draw.S(10), textW + 1f, textH), toast.Text, 16, toast.Kind == Kind.Error ? Theme.Danger : Theme.Text);
             }
             GUI.color = old;
         }

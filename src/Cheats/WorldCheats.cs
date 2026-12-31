@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 
@@ -14,11 +13,13 @@ namespace MoreSledders
         public override string MenuTitle { get { return "World"; } }
         public override int MenuOrder { get { return 20; } }
 
-        private Pref<bool> lockTime, lockWeather, fastTravel, freeTravel;
+        private const string Forecast = "Forecast";
+
+        private Pref<bool> lockTime, fastTravel, freeTravel;
         private Pref<float> hour, gameSpeed;
         private Pref<string> weatherName;
-        private bool ourWeatherCall;
         private float nextWeatherCheck;
+        private bool weatherSet;
         private readonly Dictionary<Component, object[]> travelBackup = new Dictionary<Component, object[]>();
         private static readonly string[] travelFields = { "fastTravelEnabled", "fastTravelFromAnywhere", "fastTravelDestinationEnabled", "fastTravelTimeCost" };
         private float nextTravelSync;
@@ -26,30 +27,30 @@ namespace MoreSledders
         public override void OnLoad()
         {
             Active = this;
-            lockTime = Prefs.Toggle("lock_time", false, "Lock time of day");
+            lockTime = Prefs.Toggle("lock_time", false, "Hold the time of day");
             hour = Prefs.Slider("hour", 12f, 0f, 24f, "Time", "0.00");
-            lockWeather = Prefs.Toggle("lock_weather", false, "Keep this weather", "Stops the forecast from changing it");
-            weatherName = Prefs.Hidden("weather", "");
+            weatherName = Prefs.Text("weather", Forecast, "Weather", "Forecast leaves it to the game");
+            weatherName.Changed += v => nextWeatherCheck = 0f;
             gameSpeed = Prefs.Slider("speed", 1f, 0.1f, 2f, "Game speed", "0.00", "Slow motion or fast forward, only in your game. Stacks with slow motion on the Fun tab.");
             fastTravel = Prefs.Toggle("fast_travel", false, "Fast travel from anywhere", "Use the game's fast travel to any point on the map, found or not");
             freeTravel = Prefs.Toggle("free_travel", false, "Free fast travel", "Fast travel costs no in-game time");
+            Conditions.TimeTaken += () =>
+            {
+                if (!lockTime.Value) return;
+                lockTime.Value = false;
+                Toasts.Show("The time is back to what you set in Game environment");
+            };
+            Conditions.WeatherTaken += () =>
+            {
+                if (weatherName.Value == Forecast) return;
+                weatherName.Value = Forecast;
+                Toasts.Show("The weather is back to what you set in Game environment");
+            };
         }
 
         public override void OnEnable()
         {
-            var core = R.T("UnityEngine.AzureSky.AzureCoreSystem");
-            foreach (var name in new[] { "ExternalUpdate", "UpdateSystems" })
-            {
-                var m = core == null ? null : R.Method(core, name, Type.EmptyTypes);
-                if (m != null) Harmony.Patch(m, new HarmonyMethod(typeof(WorldCheats), "AzurePrefix"));
-            }
-            var tc = R.T("TimeController");
-            var update = tc == null ? null : R.Method(tc, "Update", Type.EmptyTypes);
-            if (update != null) Harmony.Patch(update, null, new HarmonyMethod(typeof(WorldCheats), "TimePostfix"));
-            var ws = R.T("UnityEngine.AzureSky.AzureWeatherSystem");
-            if (ws != null)
-                foreach (var m in ws.GetMethods(R.All))
-                    if (m.Name == "SetGlobalWeather" && m.DeclaringType == ws) Harmony.Patch(m, new HarmonyMethod(typeof(WorldCheats), "WeatherPrefix"));
+            Conditions.Hook(Harmony);
             var dpm = R.T("DiscoveryPointManager");
             var unlocked = dpm == null ? null : R.Method(dpm, "get_IsFastTravelUnlocked", Type.EmptyTypes);
             if (unlocked != null) Harmony.Patch(unlocked, null, new HarmonyMethod(typeof(WorldCheats), "UnlockedPostfix"));
@@ -58,41 +59,9 @@ namespace MoreSledders
         public override void OnDisable()
         {
             Timescale.World = 1f;
+            Conditions.Hour = float.NaN;
+            Conditions.HoldWeather(null);
             RestoreTravel();
-        }
-
-        private static object Azure { get { return R.Instance("UnityEngine.AzureSky.AzureCoreSystem"); } }
-        private static object TimeSystem { get { return R.Call(Azure, "get_timeSystem", Type.EmptyTypes); } }
-        private static object WeatherSystem { get { return R.Call(Azure, "get_weatherSystem", Type.EmptyTypes); } }
-
-        private static void AzurePrefix(object __instance)
-        {
-            var self = Active;
-            if (self == null || !self.Enabled || !self.lockTime.Value) return;
-            try
-            {
-                var ts = R.Call(__instance, "get_timeSystem", Type.EmptyTypes);
-                R.Call(ts, "set_timeline", new[] { typeof(float) }, self.hour.Value);
-            }
-            catch
-            {
-            }
-        }
-
-        private static void TimePostfix(object __instance)
-        {
-            var self = Active;
-            if (self == null || !self.Enabled || !self.lockTime.Value) return;
-            var obs = R.Get(__instance, "TimeOfDay");
-            var current = R.ObservableGet(obs);
-            if (current is float && Mathf.Abs((float)current - self.hour.Value) > 0.0005f) R.ObservableSet(obs, self.hour.Value);
-        }
-
-        private static bool WeatherPrefix()
-        {
-            var self = Active;
-            if (self == null || !self.Enabled || !self.lockWeather.Value || self.ourWeatherCall) return true;
-            return string.IsNullOrEmpty(self.weatherName.Value);
         }
 
         private static void UnlockedPostfix(ref bool __result)
@@ -101,58 +70,33 @@ namespace MoreSledders
             if (self != null && self.Enabled && self.fastTravel.Value) __result = true;
         }
 
-        private List<string> WeatherNames()
+        private void ApplyWeather()
         {
-            var names = new List<string>();
-            var list = R.Call(WeatherSystem, "get_globalWeatherList", Type.EmptyTypes) as IList;
-            if (list == null) return names;
-            foreach (var item in list)
+            var wanted = weatherName.Value;
+            var name = Conditions.Match(wanted);
+            if (name == null && !string.Equals(wanted, Forecast, StringComparison.OrdinalIgnoreCase))
             {
-                var preset = R.Call(item, "get_weatherPreset", Type.EmptyTypes) as UnityEngine.Object;
-                names.Add(preset != null ? preset.name : "Weather " + (names.Count + 1));
+                if (!string.IsNullOrEmpty(wanted) && Conditions.Setups().Count > 0)
+                {
+                    Log.Warn("This version of the game has no weather called " + wanted);
+                    weatherName.Value = Forecast;
+                }
+                if (!string.IsNullOrEmpty(wanted)) return;
             }
-            return names;
-        }
-
-        private bool SetWeather(string name)
-        {
-            var names = WeatherNames();
-            var index = names.IndexOf(name);
-            if (index < 0) return false;
-            ourWeatherCall = true;
-            try
-            {
-                R.Call(WeatherSystem, "SetGlobalWeather", new[] { typeof(int) }, index);
-                return true;
-            }
-            catch (Exception e)
-            {
-                Log.Warn("Weather change failed: " + (e.InnerException ?? e).Message);
-                return false;
-            }
-            finally
-            {
-                ourWeatherCall = false;
-            }
-        }
-
-        private int CurrentWeather()
-        {
-            var v = R.Call(WeatherSystem, "get_globalWeatherIndex", Type.EmptyTypes);
-            return v is int ? (int)v : -1;
+            if (name == null && !weatherSet) return;
+            weatherSet = Conditions.HoldWeather(name) && name != null;
         }
 
         public override void OnUpdate()
         {
             Timescale.World = gameSpeed.Value;
+            Conditions.Hour = lockTime.Value ? hour.Value : SkyPainter.Hour(VisualCheats.ShownSky);
 
             var now = Time.unscaledTime;
-            if (lockWeather.Value && !string.IsNullOrEmpty(weatherName.Value) && now >= nextWeatherCheck)
+            if (now >= nextWeatherCheck)
             {
-                nextWeatherCheck = now + 2f;
-                var names = WeatherNames();
-                var want = names.IndexOf(weatherName.Value);
-                if (want >= 0 && CurrentWeather() != want) SetWeather(weatherName.Value);
+                nextWeatherCheck = now + 1f;
+                ApplyWeather();
             }
 
             if (now >= nextTravelSync)
@@ -253,15 +197,16 @@ namespace MoreSledders
 
         public override void OnMenu(Page p)
         {
-            var tc = R.Instance("TimeController");
-            var now = tc == null ? null : R.ObservableGet(R.Get(tc, "TimeOfDay"));
-            p.Section("Time", now is float ? "now " + Clock((float)now) : null);
+            var now = Conditions.Now;
+            p.Section("Time", float.IsNaN(now) ? null : "now " + Clock(now));
+            if (!Conditions.TimeReady) p.Note("This version of Sledders keeps its clock somewhere else, so the time cannot be held.", true);
             p.Toggle(lockTime);
-            var h = p.Slider(hour.Label, hour.Value, 0f, 24f, "0.00", float.NaN, Clock(hour.Value), "");
-            if (Math.Abs(h - hour.Value) > 0.0001f)
+            var shown = lockTime.Value || float.IsNaN(now) ? hour.Value : now;
+            var h = p.Slider(hour.Label, shown, 0f, 24f, "0.00", float.NaN, Clock(shown), "");
+            if (Math.Abs(h - shown) > 0.0001f)
             {
                 hour.Value = h;
-                if (!lockTime.Value) lockTime.Value = true;
+                lockTime.Value = true;
             }
             var preset = p.Buttons("Dawn", "Noon", "Sunset", "Night");
             if (preset >= 0)
@@ -269,21 +214,25 @@ namespace MoreSledders
                 hour.Value = new[] { 6.5f, 12f, 18.6f, 23f }[preset];
                 lockTime.Value = true;
             }
+            if (!lockTime.Value && Conditions.Holding) p.Note("The " + VisualCheats.ShownSky + " sky keeps it at " + Clock(Conditions.Hour) + " so the light fits.");
 
-            var names = WeatherNames();
-            var current = CurrentWeather();
-            p.Section("Weather", current >= 0 && current < names.Count ? "now " + MapAccess.Pretty(names[current]) : null);
-            if (names.Count == 0) p.Note("Weather controls show up once you are in a level.");
+            var setups = Conditions.Setups();
+            var current = Conditions.CurrentWeather;
+            p.Section("Weather", current == null ? null : "now " + current.ToLowerInvariant());
+            if (setups.Count == 0) p.Note("Load into a map to pick the weather.");
             else
             {
-                var labels = names.ConvertAll(n => MapAccess.Pretty(n)).ToArray();
-                var pick = p.ButtonGrid(3, labels, null);
-                if (pick >= 0)
+                var labels = new string[setups.Count + 1];
+                var picked = Conditions.Match(weatherName.Value);
+                labels[0] = "Game forecast";
+                var selected = 0;
+                for (int i = 0; i < setups.Count; i++)
                 {
-                    weatherName.Value = names[pick];
-                    if (SetWeather(names[pick])) Toasts.Show("Weather: " + labels[pick]);
+                    labels[i + 1] = setups[i].Title;
+                    if (setups[i].Name == picked) selected = i + 1;
                 }
-                p.Toggle(lockWeather);
+                var next = Array.IndexOf(labels, p.Choice("Weather", labels[selected], labels, null));
+                if (next >= 0 && next != selected) weatherName.Value = next == 0 ? Forecast : setups[next - 1].Name;
             }
 
             p.Section("Map");
@@ -293,7 +242,6 @@ namespace MoreSledders
 
             p.Section("Game");
             p.Slider(gameSpeed, "x");
-            p.Note("Time and weather are yours to change in single player. In someone else's session the host sends theirs, so locked values may flicker back.");
         }
     }
 }

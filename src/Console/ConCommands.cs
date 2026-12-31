@@ -339,6 +339,15 @@ namespace MoreSledders
             }
         }
 
+        internal static bool UndoReset()
+        {
+            if (!Prefs.CanUndo || !RunFile(ConfigPath(Prefs.BackupFile), true)) return false;
+            try { Prefs.ForgetBackup(); }
+            catch (Exception e) { Log.Once("Prefs", "Could not remove the used backup", e); }
+            Print("Settings from before the last reset are back");
+            return true;
+        }
+
         internal static void Tick()
         {
             var list = bindList;
@@ -530,7 +539,16 @@ namespace MoreSledders
                     if (Norm(g.Name) == wanted) group = g;
                 if (group == null) { Warn("No group \"" + Rest(args, 0) + "\". revert_group on its own lists the changed ones"); return; }
                 var count = group.ResetAll();
-                Print(count == 0 ? group.Name + " is already at default" : group.Name + ": " + count + " settings back to default");
+                if (count < 0) { Warn("Nothing was reset, " + Prefs.BackupFile + " could not be written"); return; }
+                Print(count == 0 ? group.Name + " is already at default" : group.Name + ": " + count + " settings back to default. undo_reset puts them back");
+            });
+            Add("undo_reset", "undo_reset: puts back the settings from before the last reset. Works five resets deep", args =>
+            {
+                if (!UndoReset()) Warn("There is no reset to undo");
+            });
+            Add("restore_saved", "restore_saved <group> <key> <value>: used by before_reset.cfg to bring back sled paint", args =>
+            {
+                if (args.Length < 3 || !Prefs.RestoreSaved(args[0], args[1], args[2])) Warn("restore_saved <group> <key> <value>");
             });
             Add("revert_all", "revert_all: puts every setting back to default, saves the old values to before_reset.cfg first. The menu and console keys stay", args =>
             {

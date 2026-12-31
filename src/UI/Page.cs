@@ -434,15 +434,16 @@ namespace MoreSledders
 
         public float Slider(string label, float value, float min, float max, string format = "0.00", float reset = float.NaN, string hint = null, string suffix = "")
         {
-            return SliderRow(label, value, min, max, format, reset, hint, suffix);
+            return SliderRow(label, value, min, max, format, reset, hint, suffix, float.NaN);
         }
 
         public void Slider(Pref<float> pref, string suffix = "")
         {
-            pref.Value = SliderRow(pref.Label, pref.Value, pref.Min, pref.Max, pref.Format ?? "0.00", pref.Default, pref.Hint, suffix);
+            var game = !float.IsNaN(pref.LowestSet);
+            pref.Value = SliderRow(pref.Label, pref.Value, game ? pref.LowestSet : pref.Min, pref.Max, pref.Format ?? "0.00", pref.Default, pref.Hint, suffix, game ? pref.Min : float.NaN);
         }
 
-        private float SliderRow(string label, float value, float min, float max, string format, float reset, string hint, string suffix)
+        private float SliderRow(string label, float value, float min, float max, string format, float reset, string hint, string suffix, float unset)
         {
             sectionIndex++;
             if (!Show(label, hint)) return value;
@@ -465,14 +466,14 @@ namespace MoreSledders
                     {
                         GUIUtility.hotControl = control;
                         GUIUtility.keyboardControl = 0;
-                        value = FromMouse(bar, min, max, e.mousePosition.x, format);
+                        value = FromMouse(bar, min, max, e.mousePosition.x, format, unset);
                         e.Use();
                     }
                     break;
                 case EventType.MouseDrag:
                     if (GUIUtility.hotControl == control)
                     {
-                        value = FromMouse(bar, min, max, e.mousePosition.x, format);
+                        value = FromMouse(bar, min, max, e.mousePosition.x, format, unset);
                         e.Use();
                     }
                     break;
@@ -487,7 +488,7 @@ namespace MoreSledders
             var resettable = !float.IsNaN(reset);
             if (resettable && (Nav.ResetPressed(focus) || RightClicked(r))) value = reset;
             var dir = Nav.Horizontal(focus);
-            if (dir != 0) value = Mathf.Clamp(Snap(value + dir * Nav.Steps * Step(min, max, format), format), min, max);
+            if (dir != 0) value = Moved(value, dir * Nav.Steps, min, max, format, unset);
             var changed = resettable && Mathf.Abs(value - reset) > 0.0001f;
             if (Inform(focus, RowKind.Slider, hint, false))
             {
@@ -500,15 +501,32 @@ namespace MoreSledders
                 var t = Mathf.InverseLerp(min, max, value);
                 Draw.Round(bar, Color.Lerp(Theme.Light, Theme.Fade(Theme.OnAccent, 0.22f), lit), Draw.S(8));
                 if (t > 0f) Draw.Round(new Rect(bar.x, bar.y, Mathf.Max(bar.height, bar.width * t), bar.height), Ink(Theme.Accent, lit), Draw.S(8));
-                Draw.Text(new Rect(bar.xMax + Draw.S(8), r.y, valueW + Draw.S(4), r.height), value.ToString(format, CultureInfo.InvariantCulture) + suffix, Body, Ink(Theme.Text, lit), Anchor.Right);
+                Draw.Text(new Rect(bar.xMax + Draw.S(8), r.y, valueW + Draw.S(4), r.height), value == unset ? "Game" : value.ToString(format, CultureInfo.InvariantCulture) + suffix, Body, Ink(Theme.Text, lit), Anchor.Right);
             }
             return value;
         }
 
+        private static float Moved(float value, int steps, float min, float max, string format, float unset)
+        {
+            if (value == unset) return steps > 0 ? min : unset;
+            if (steps < 0 && value <= min && !float.IsNaN(unset)) return unset;
+            var step = Step(min, max, format);
+            var at = value / step;
+            var next = steps > 0 ? Mathf.Floor(at + 0.001f) + steps : Mathf.Ceil(at - 0.001f) + steps;
+            return Mathf.Clamp(Snap(next * step, format), min, max);
+        }
+
         private static float Step(float min, float max, string format)
         {
-            var unit = Unit(format);
-            return Mathf.Max(unit, Mathf.Round((max - min) / 40f / unit) * unit);
+            var step = Unit(format);
+            var want = (max - min) / 40f;
+            while (step * 1.5f < want)
+            {
+                if (step * 3.5f >= want) return step * 2f;
+                if (step * 7.5f >= want) return step * 5f;
+                step *= 10f;
+            }
+            return step;
         }
 
         private static float Unit(string format)
@@ -522,8 +540,9 @@ namespace MoreSledders
             return Mathf.Round(v / unit) * unit;
         }
 
-        private static float FromMouse(Rect track, float min, float max, float x, string format)
+        private static float FromMouse(Rect track, float min, float max, float x, string format, float unset)
         {
+            if (x < track.x && !float.IsNaN(unset)) return unset;
             var t = Mathf.Clamp01((x - track.x) / track.width);
             return Mathf.Clamp(Snap(Mathf.Lerp(min, max, t), format), min, max);
         }
@@ -700,6 +719,36 @@ namespace MoreSledders
             return clicked;
         }
 
+        internal int Tiles(int columns, int count, Func<int, string> name, Func<int, Texture> photo, Func<int, bool> busy)
+        {
+            if (Invoking || filter.Length > 0) return -1;
+            var gap = Draw.S(6);
+            var cw = (width - gap * (columns - 1)) / columns;
+            var h = Draw.S(148);
+            var clicked = -1;
+            started = true;
+            for (int i = 0; i < count; i++)
+            {
+                var r = new Rect(x0 + i % columns * (cw + gap), y + i / columns * (h + gap), cw, h);
+                NextId(null);
+                var focus = Nav.Register(r);
+                bool hover, pressed;
+                if (Clicked(r, out hover, out pressed) || Nav.Pressed(focus)) clicked = i;
+                if (Inform(focus, RowKind.Button, null, false)) FocusAction = "Spawn";
+                if (!Visible(r)) continue;
+                var lit = Nav.Lit(r);
+                Draw.Round(r, Theme.Fade(pressed && hover ? Theme.ControlHover : Theme.Control, 1f - lit), 0f);
+                var picture = photo(i);
+                var side = Draw.S(92);
+                var frame = new Rect(Mathf.Round(r.center.x - side / 2f), r.y + Draw.S(6), side, side);
+                if (picture != null) Draw.Picture(frame, picture, busy(i) ? 0.35f : 1f);
+                if (busy(i)) Draw.Text(frame, "Loading", Small, Ink(Theme.Text, lit), Anchor.Center);
+                Draw.WrappedCenter(new Rect(r.x + Draw.S(6), frame.yMax + Draw.S(4), r.width - Draw.S(12), Draw.S(42)), name(i), Small, Ink(Theme.Text, lit));
+            }
+            y += (count + columns - 1) / columns * (h + gap) + Draw.S(4);
+            return clicked;
+        }
+
         private void Chip(Rect r, string text, bool hover, float lit)
         {
             var fill = hover ? Theme.ControlHover : Theme.Control;
@@ -776,7 +825,7 @@ namespace MoreSledders
         public void Keybind(Pref<Key> pref)
         {
             sectionIndex++;
-            var conflict = GameBinds.Conflict(pref.Value);
+            var conflict = GameBinds.Conflict(pref);
             if (!Show(pref.Label, pref.Hint)) return;
             if (Invoking) return;
             NextId(pref.Label);
@@ -815,7 +864,7 @@ namespace MoreSledders
         public void PadBind(Pref<PadButton> pref)
         {
             sectionIndex++;
-            var conflict = GameBinds.Conflict(pref.Value);
+            var conflict = GameBinds.Conflict(pref);
             if (!Show(pref.Label, pref.Hint)) return;
             if (Invoking) return;
             NextId(pref.Label);

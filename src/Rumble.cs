@@ -60,7 +60,7 @@ namespace MoreSledders
                     if (pad != null) pad.ResetHaptics();
                 }
             }
-            catch
+            catch (InvalidOperationException)
             {
             }
         }

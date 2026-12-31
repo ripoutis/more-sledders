@@ -28,6 +28,8 @@ namespace MoreSledders
 
         public static bool IsOpen { get; private set; }
 
+        internal static int ClosedFrame { get; private set; }
+
         public static bool InputTaken { get { return IsOpen || Wheel.Showing || DevConsole.Visible || RideCheats.PhotoOpen; } }
 
         private const string SearchControl = "moresledders-search";
@@ -52,10 +54,10 @@ namespace MoreSledders
         private static Pref<float> uiScale;
         private static Pref<string> accent;
         private static Pref<string> fontName;
+        private static Pref<string> readouts;
         private static Pref<bool> blockInput;
         private static Pref<string> lastTab;
         private static string activeKey;
-        private static float toggledAt = -10f;
         private static float slide;
         private static CursorLockMode savedLock;
         private static bool savedVisible;
@@ -85,7 +87,6 @@ namespace MoreSledders
         private static float switchedAt = -10f;
         private static int switchDir;
         private static string tabHint;
-        private static bool menuKeyLatched;
         private static bool searchTyping;
         private static float shownScale = 1f;
         private static string changedText = "";
@@ -110,8 +111,8 @@ namespace MoreSledders
             side = prefs.Choice("side", "Left", sides, "Menu side", "The edge the menu slides in from");
             uiScale = prefs.Slider("scale", 1f, 0.7f, 1.6f, "Menu size", "0.00");
             accent = prefs.Choice("accent_color", "Yellow", Theme.AccentNames, "Accent", "Yellow is the game's own");
-            if (Array.IndexOf(Theme.AccentNames, accent.Value) < 0) accent.Value = "Yellow";
-            fontName = prefs.Choice("font", "Auto", Fonts.Names(), "Font", "Auto uses the game's own Jura and Fira Sans");
+            fontName = prefs.OpenChoice("font", "Auto", Fonts.Names(), "Font", "Auto uses the game's own Jura and Fira Sans");
+            readouts = prefs.Choice("readouts", "Bottom left", Hud.SpotNames, "Where the readouts sit", "Speed, frame rate and position. They move out of the way of the game's own minimap, gauges and prompts.");
             blockInput = prefs.Toggle("block_input", true, "Pause game controls in the menu", "Your sled ignores keys, mouse and pad while the menu is open");
             lastTab = prefs.Hidden("tab", "");
             Theme.SetAccent(accent.Value);
@@ -122,6 +123,17 @@ namespace MoreSledders
         }
 
         public static Key MenuKey { get { return menuKey.Value; } }
+
+        internal static Rect Drawer { get; private set; }
+
+        internal static HudSpot ReadoutSpot
+        {
+            get
+            {
+                if (readouts.Value == "Top left") return HudSpot.TopLeft;
+                return readouts.Value == "Top right" ? HudSpot.TopRight : HudSpot.BottomLeft;
+            }
+        }
 
         internal static bool DrawerOnRight { get { return side != null && side.Value == "Right"; } }
 
@@ -230,18 +242,6 @@ namespace MoreSledders
             return s;
         }
 
-        public static void Toggle()
-        {
-            if (Time.unscaledTime - toggledAt < 0.25f) return;
-            Flip();
-        }
-
-        private static void Flip()
-        {
-            toggledAt = Time.unscaledTime;
-            SetOpen(!IsOpen);
-        }
-
         public static void SetOpen(bool open)
         {
             if (IsOpen == open) return;
@@ -254,14 +254,14 @@ namespace MoreSledders
                 savedVisible = Cursor.visible;
                 Rumble.Stop();
                 Nav.MouseLive = false;
-                if (blockInput.Value) PauseGame();
+                PauseGame();
             }
             else
             {
+                ClosedFrame = Time.frameCount;
                 Page.capturing = null;
                 Page.padCapturing = null;
-                GUIUtility.keyboardControl = 0;
-                if (GUIUtility.hotControl != 0) GUIUtility.hotControl = 0;
+                Draw.DropFocus();
                 scrollDrag = false;
                 search = "";
                 searchMode = false;
@@ -276,12 +276,14 @@ namespace MoreSledders
 
         private static void PauseGame()
         {
-            InputBlock.Set("menu", true);
+            InputBlock.Set("menu", blockInput.Value);
+            InputBlock.SetAllButDriving("menu", !blockInput.Value);
         }
 
-        internal static void ResumeGame()
+        private static void ResumeGame()
         {
             InputBlock.Set("menu", false);
+            InputBlock.SetAllButDriving("menu", false);
         }
 
         internal static void Invoke(Wheel.Pin pin)
@@ -291,41 +293,20 @@ namespace MoreSledders
 
         private static bool MenuDown()
         {
-            if (menuKey.Value != Key.None && Keys.Held(menuKey.Value) && !(IsOpen && GUIUtility.keyboardControl != 0 && TypesText(menuKey.Value))) return true;
+            var typed = GUIUtility.keyboardControl != 0 && TypesText(menuKey.Value);
+            if (!typed && Keys.RawHeld(menuKey.Value) && !Keys.GameTyping) return true;
             if (menuPad.Value != PadButton.None && Pad.Held(menuPad.Value)) return true;
             return stickCombo.Value && Pad.Held(PadButton.L3) && Pad.Held(PadButton.R3);
+        }
+
+        internal static bool Opens(InputControl control)
+        {
+            return Keys.Is(control, menuKey.Value) || Keys.Is(control, DevConsole.ConsoleKey) || Pad.Is(control, menuPad.Value);
         }
 
         private static bool TypesText(Key key)
         {
             return (key >= Key.Space && key <= Key.Digit0 && key != Key.Enter && key != Key.Tab) || (key >= Key.NumpadDivide && key <= Key.Numpad9);
-        }
-
-        private static bool RawHeld(Key key)
-        {
-            if (key <= Key.None || key > Key.OEM5) return false;
-            try
-            {
-                var kb = Keyboard.current;
-                return kb != null && kb[key].isPressed;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        private static bool AnyKeyHeld()
-        {
-            try
-            {
-                var kb = Keyboard.current;
-                return kb != null && kb.anyKey.isPressed;
-            }
-            catch
-            {
-                return false;
-            }
         }
 
         private static void KeepAWayIn()
@@ -337,64 +318,23 @@ namespace MoreSledders
 
         internal static void Update()
         {
+            Keys.Sync();
             Pad.Track();
+            TitleGuard.Tick();
             InputBlock.Tick();
             GameArt.Tick();
             KeepAWayIn();
             if (Pad.MouseMoved) Nav.MouseLive = true;
+            if (IsOpen)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                PauseGame();
+                if (Capture()) return;
+            }
             var down = MenuDown();
             var press = down && !menuWasDown;
             menuWasDown = down;
-            if (menuKeyLatched && !RawHeld(menuKey.Value)) menuKeyLatched = false;
-            if (!IsOpen)
-            {
-                Closed(down, press);
-                return;
-            }
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-            if (blockInput.Value) PauseGame();
-            else ResumeGame();
-
-            if (Page.padCapturing != null)
-            {
-                if (Time.unscaledTime - Page.captureStarted > 0.3f)
-                {
-                    var b = Pad.AnyPressed();
-                    if (b != PadButton.None)
-                    {
-                        Page.padCapturing.Value = b;
-                        Page.padCapturing = null;
-                        Page.lastCaptureEnd = Time.unscaledTime;
-                        toggledAt = Time.unscaledTime;
-                        menuWasDown = true;
-                    }
-                }
-                return;
-            }
-            if (Page.capturing != null)
-            {
-                if (!Page.captureReady && !AnyKeyHeld()) Page.captureReady = true;
-                if (Pad.Pressed(PadButton.Circle))
-                {
-                    Page.capturing = null;
-                    Page.lastCaptureEnd = Time.unscaledTime;
-                }
-                return;
-            }
-            if (press)
-            {
-                Flip();
-                return;
-            }
-            Nav.HoldInput = false;
-            if (Pad.Connected) PadInput();
-            KeyboardInput();
-            Movement();
-        }
-
-        private static void Closed(bool down, bool press)
-        {
             if (Wheel.Showing)
             {
                 if (down) Wheel.Update();
@@ -403,25 +343,70 @@ namespace MoreSledders
             }
             if (press)
             {
-                if (!wheelHold.Value)
-                {
-                    Flip();
-                    return;
-                }
-                holding = true;
+                var wheel = !IsOpen && wheelHold.Value && Wheel.Pins.Count > 0;
+                SetOpen(!IsOpen);
+                holding = wheel;
                 holdStart = Time.unscaledTime;
             }
-            if (!holding) return;
-            if (!down)
+            if (!IsOpen) return;
+            if (holding)
             {
-                holding = false;
-                Flip();
+                if (!down) holding = false;
+                else if (Time.unscaledTime - holdStart >= 0.3f)
+                {
+                    Wheel.Show();
+                    SetOpen(false);
+                    return;
+                }
             }
-            else if (Time.unscaledTime - holdStart >= 0.3f)
+            Nav.HoldInput = false;
+            if (Pad.Connected) PadInput();
+            KeyboardInput();
+            Movement();
+        }
+
+        private static bool Capture()
+        {
+            if (Page.padCapturing == null && Page.capturing == null) return false;
+            menuWasDown = true;
+            if (Page.padCapturing != null)
             {
-                holding = false;
-                Wheel.Show();
+                if (Keys.RawPressed(Key.Escape))
+                {
+                    EndCapture();
+                    return true;
+                }
+                if (Time.unscaledTime - Page.captureStarted <= 0.3f) return true;
+                var button = Pad.AnyPressed();
+                if (button == PadButton.None) return true;
+                Page.padCapturing.Value = button;
+                WarnShared(Pad.Name(button), GameBinds.Shared(Page.padCapturing));
+                EndCapture();
+                return true;
             }
+            if (Pad.Pressed(PadButton.Circle)) EndCapture();
+            else if (!Page.captureReady) Page.captureReady = !Keys.AnyHeld();
+            else
+            {
+                var key = Keys.AnyPressed();
+                if (key == Key.None) return true;
+                Page.capturing.Value = key == Key.Escape ? Key.None : key;
+                WarnShared(Keys.Name(key), GameBinds.Shared(Page.capturing));
+                EndCapture();
+            }
+            return true;
+        }
+
+        private static void WarnShared(string key, string others)
+        {
+            if (others != null) Toasts.Show(key + " is also set for " + others + ", so both happen when you press it", Toasts.Kind.Info);
+        }
+
+        private static void EndCapture()
+        {
+            Page.capturing = null;
+            Page.padCapturing = null;
+            Page.lastCaptureEnd = Time.unscaledTime;
         }
 
         private static void Took()
@@ -433,7 +418,7 @@ namespace MoreSledders
         {
             if (Pad.Pressed(PadButton.Circle))
             {
-                if (GUIUtility.keyboardControl != 0 && !searchMode && !RawActive) GUIUtility.keyboardControl = 0;
+                if (GUIUtility.keyboardControl != 0 && !searchMode) LetGo();
                 else Back();
                 return;
             }
@@ -476,7 +461,18 @@ namespace MoreSledders
             var kb = Keyboard.current;
             if (kb == null) return;
             var field = GUIUtility.keyboardControl != 0;
+            if (kb.escapeKey.wasPressedThisFrame)
+            {
+                if (field && !searchMode) LetGo();
+                else Back();
+                return;
+            }
             if (field && !SearchTyping) return;
+            if (kb.ctrlKey.isPressed)
+            {
+                if (kb.fKey.wasPressedThisFrame) OpenSearch();
+                return;
+            }
             try
             {
                 if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
@@ -512,7 +508,7 @@ namespace MoreSledders
                 }
                 if (kb.enterKey.isPressed || kb.numpadEnterKey.isPressed) Nav.HoldInput = true;
             }
-            catch
+            catch (InvalidOperationException)
             {
             }
         }
@@ -542,7 +538,7 @@ namespace MoreSledders
                         else if (kb.rightArrowKey.isPressed || kb.dKey.isPressed) h = 1;
                     }
                 }
-                catch
+                catch (InvalidOperationException)
                 {
                 }
             }
@@ -618,8 +614,7 @@ namespace MoreSledders
 
         private static void LetGo()
         {
-            GUIUtility.keyboardControl = 0;
-            if (GUIUtility.hotControl != 0) GUIUtility.hotControl = 0;
+            Draw.DropFocus();
             scrollDrag = false;
         }
 
@@ -641,7 +636,7 @@ namespace MoreSledders
         {
             searchMode = false;
             search = "";
-            if (GUIUtility.keyboardControl != 0) GUIUtility.keyboardControl = 0;
+            Draw.DropFocus();
             var current = FindTab(activeKey);
             Nav.Focus = current != null ? current.Focus : 0;
         }
@@ -674,7 +669,7 @@ namespace MoreSledders
                 switchDir = -1;
                 return;
             }
-            Flip();
+            SetOpen(false);
         }
 
         private static bool RawActive
@@ -715,7 +710,11 @@ namespace MoreSledders
             HandleKeys(e);
 
             if (e.type == EventType.Repaint) slide = Mathf.MoveTowards(slide, IsOpen ? 1f : 0f, Time.unscaledDeltaTime / 0.2f);
-            if (slide <= 0f) return;
+            if (slide <= 0f)
+            {
+                Drawer = default(Rect);
+                return;
+            }
             if (IsOpen)
             {
                 Cursor.lockState = CursorLockMode.None;
@@ -725,6 +724,7 @@ namespace MoreSledders
             var shown = Anim.EaseOut(slide);
             var x = DrawerOnRight ? Screen.width - w * shown : -w * (1f - shown);
             var d = new Rect(Mathf.Round(x), 0f, w, Screen.height);
+            Drawer = d;
             DrawDrawer(d);
             if (IsOpen && d.Contains(e.mousePosition))
             {
@@ -735,80 +735,20 @@ namespace MoreSledders
 
         private static void HandleKeys(Event e)
         {
-            if (e.type != EventType.KeyDown) return;
-            if (Page.padCapturing != null)
-            {
-                if (e.keyCode == KeyCode.Escape)
-                {
-                    Page.padCapturing = null;
-                    Page.lastCaptureEnd = Time.unscaledTime;
-                }
-                e.Use();
-                return;
-            }
-            if (Page.capturing != null && (e.keyCode == KeyCode.None || !Page.captureReady))
+            if (e.type != EventType.KeyDown || !IsOpen) return;
+            var typing = GUIUtility.keyboardControl != 0;
+            if (Page.capturing != null || Page.padCapturing != null || Time.unscaledTime - Page.lastCaptureEnd < 0.1f
+                || e.keyCode == KeyCode.Escape || (Keys.Matches(e, menuKey.Value) && !(typing && TypesText(menuKey.Value))))
             {
                 e.Use();
                 return;
             }
-            if (Page.capturing != null)
-            {
-                if (e.keyCode == KeyCode.Escape) Page.capturing.Value = Key.None;
-                else
-                {
-                    var key = MoreSledders.Keys.FromKeyCode(e.keyCode);
-                    if (key != Key.None) Page.capturing.Value = key;
-                }
-                Page.capturing = null;
-                Page.lastCaptureEnd = Time.unscaledTime;
-                toggledAt = Time.unscaledTime;
-                menuWasDown = true;
-                menuKeyLatched = true;
-                e.Use();
-                return;
-            }
-            if (e.keyCode == KeyCode.None && Time.unscaledTime - Page.lastCaptureEnd < 0.1f)
-            {
-                e.Use();
-                return;
-            }
-            if (IsOpen && e.keyCode == KeyCode.Escape)
-            {
-                var focused = GUI.GetNameOfFocusedControl();
-                if (GUIUtility.keyboardControl != 0 && focused != SearchControl && !DevConsole.Typing)
-                {
-                    GUI.FocusControl(null);
-                    GUIUtility.keyboardControl = 0;
-                }
-                else Back();
-                e.Use();
-                return;
-            }
-            if (MoreSledders.Keys.Matches(e, menuKey.Value) && (IsOpen || DevConsole.Visible) && !(GUIUtility.keyboardControl != 0 && TypesText(menuKey.Value)))
-            {
-                if (!menuKeyLatched)
-                {
-                    menuKeyLatched = true;
-                    Toggle();
-                }
-                e.Use();
-                return;
-            }
-            if (!IsOpen) return;
-            if (e.keyCode == KeyCode.F && (e.control || e.command))
-            {
-                OpenSearch();
-                e.Use();
-                return;
-            }
-            if (GUIUtility.keyboardControl != 0 || e.control || e.alt || e.command || RawActive) return;
-            if (e.character == '/' || (char.IsLetterOrDigit(e.character) && !NavLetter(e.character)))
-            {
-                OpenSearch();
-                if (e.character != '/') search += e.character;
-                caretToEnd = true;
-                e.Use();
-            }
+            if (typing || e.control || e.alt || e.command || RawActive) return;
+            if (e.character != '/' && (!char.IsLetterOrDigit(e.character) || NavLetter(e.character))) return;
+            OpenSearch();
+            if (e.character != '/') search += e.character;
+            caretToEnd = true;
+            e.Use();
         }
 
         private static void RunInvoke()
@@ -1208,13 +1148,18 @@ namespace MoreSledders
             }
             resetArmed = null;
             var n = tab.Prefs.ResetAll();
+            if (n < 0)
+            {
+                Toasts.Show("Could not save a backup, so nothing was reset. The console has the reason.", Toasts.Kind.Error);
+                return;
+            }
             if (tab.Key == "sys:settings" && Rumble.Allow != null && !Rumble.Allow.IsDefault)
             {
                 Rumble.Allow.Reset();
                 n++;
             }
             changedKey = null;
-            Toasts.Show(tab.Title + ": " + (n == 1 ? "1 setting" : n + " settings") + " back to default", Toasts.Kind.Good);
+            Toasts.Show(tab.Title + ": " + (n == 1 ? "1 setting" : n + " settings") + " back to default. Settings has an undo", Toasts.Kind.Good);
         }
 
         private static void DrawSearch(float w, float h, Tab holder)
@@ -1435,7 +1380,7 @@ namespace MoreSledders
                     : k >= Key.Digit1 && k <= Key.Digit0 ? 1
                     : k >= Key.F1 && k <= Key.F12 ? 2
                     : k >= Key.NumpadEnter && k <= Key.Numpad9 ? 3 : 4;
-                groupsOf[g].Add(MoreSledders.Keys.Name(k));
+                groupsOf[g].Add(Keys.Name(k));
             }
             for (int g = 0; g < named.Length; g++)
                 controlRows.Add(new KeyValuePair<string, string>(named[g], groupsOf[g].Count == 0 ? "None" : string.Join(g == 4 ? ", " : "  ", groupsOf[g].ToArray())));
@@ -1444,7 +1389,7 @@ namespace MoreSledders
         private static string KeyLabel(string path)
         {
             Key key;
-            if (MoreSledders.Keys.TryParse(path, out key) && key != Key.None) return MoreSledders.Keys.Name(key);
+            if (Keys.TryParse(path, out key) && key != Key.None) return Keys.Name(key);
             return path.Length == 0 ? path : char.ToUpperInvariant(path[0]) + path.Substring(1);
         }
 
@@ -1488,6 +1433,7 @@ namespace MoreSledders
             p.Slider(uiScale, "x");
             p.Choice(accent);
             p.Choice(fontName);
+            p.Choice(readouts);
 
             p.Section("Controller");
             p.Toggle(blockInput);
@@ -1499,13 +1445,20 @@ namespace MoreSledders
             p.Section("Game controls");
             if (p.Link("Controls", null, "What the game already uses on the pad and keyboard, and which keys are free")) OpenSub(SubControls);
 
+            if (Compat.Gaps.Count > 0)
+            {
+                p.Section("Off in this version of Sledders");
+                foreach (var gap in Compat.Gaps) p.Note(gap.Feature + ": " + gap.Effect + ".", true);
+            }
+
             p.Section("Files");
             p.Stat("Loader folder", Boot.Root);
             if (p.Button("Open settings folder")) Host.OpenFolder(Boot.ConfigDir);
 
             p.Section("Reset");
             var idle = Pad.Active ? "Hold Cross" : "Hold Enter or mouse";
-            if (p.Hold("Reset everything", idle, 1.5f, "Every setting in every tab goes back to default. Your menu key, menu button and console key stay. The old values are saved to a file first. Sled paint is wiped and not in that file.")) ResetEverything();
+            if (p.Hold("Reset everything", idle, 1.5f, "Every setting in every tab goes back to default. Your menu key, menu button and console key stay.")) ResetEverything();
+            if (Prefs.CanUndo && p.Button("Undo the last reset")) UndoReset();
         }
 
         private static void ResetEverything()
@@ -1522,9 +1475,14 @@ namespace MoreSledders
                 return;
             }
             changedKey = null;
-            var root = Boot.GameRoot;
-            var shown = (!string.IsNullOrEmpty(root) && path.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? path.Substring(root.Length).TrimStart('/', '\\') : path).Replace('\\', '/');
-            Toasts.Show("Everything is back to default. The old values are in " + shown + ". Type exec before_reset in the console to undo.", Toasts.Kind.Good);
+            Toasts.Show("Everything is back to default. Settings has an undo", Toasts.Kind.Good);
+        }
+
+        private static void UndoReset()
+        {
+            var done = ConCommands.UndoReset();
+            changedKey = null;
+            Toasts.Show(done ? "Your settings from before the reset are back" : "Could not undo the reset. The console has the reason", done ? Toasts.Kind.Good : Toasts.Kind.Error);
         }
     }
 }

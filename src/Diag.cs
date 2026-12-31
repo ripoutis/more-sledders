@@ -28,8 +28,13 @@ namespace MoreSledders
             if (rp != null)
                 foreach (var p in rp.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0))
                 {
-                    object v = null;
-                    try { v = p.GetValue(rp, null); } catch { }
+                    object v;
+                    try { v = p.GetValue(rp, null); }
+                    catch (Exception e)
+                    {
+                        sb.AppendLine("  " + p.Name + " can't be read: " + (e.InnerException ?? e).Message);
+                        continue;
+                    }
                     if (v is float || v is int || v is bool || v is Enum) sb.AppendLine("  " + p.Name + " = " + v + (p.CanWrite ? " (rw)" : ""));
                 }
             sb.AppendLine("quality " + QualitySettings.names[QualitySettings.GetQualityLevel()] + " lodBias " + QualitySettings.lodBias + " maxLOD " + QualitySettings.maximumLODLevel + " vsync " + QualitySettings.vSyncCount + " fps " + Application.targetFrameRate);

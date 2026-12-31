@@ -16,14 +16,24 @@ namespace MoreSledders
         private Pref<bool> customFov, noShake, noMotionBlur, noDof, noVignette, noGrain, noChromatic, matchFog;
         private Pref<float> fov, exposure, contrast, saturation, hue, temperature, bloom, skyBrightness, skySpin;
 
+        private sealed class Painting
+        {
+            public string Theme;
+            public Color32[] Pixels;
+            public string Error;
+            public volatile bool Done;
+        }
+
+        internal static string ShownSky { get; private set; }
+
         private Material skyMaterial;
         private Texture2D skyTexture;
         private Material originalSkybox;
         private bool skyActive;
+        private const string GameSky = "Game sky";
+
         private string paintedTheme;
-        private volatile Color32[] painted;
-        private volatile bool painting;
-        private string paintingTheme;
+        private volatile Painting painting;
         private GameObject dome;
         private Material domeMaterial;
         private bool usingDome;
@@ -47,7 +57,7 @@ namespace MoreSledders
 
         public override void OnLoad()
         {
-            sky = Prefs.Choice("sky", "Game sky", SkyPainter.Themes, "Sky");
+            sky = Prefs.Choice("sky", "Game sky", SkyPainter.Themes, "Sky", "A painted sky also moves the clock to the hour its light belongs to, unless you hold the time yourself");
             skyBrightness = Prefs.Slider("sky_brightness", 1f, 0.2f, 2.5f, "Sky brightness", "0.00");
             skySpin = Prefs.Slider("sky_spin", 0f, 0f, 3f, "Sky rotation speed", "0.0", "Degrees per second");
             matchFog = Prefs.Toggle("match_fog", true, "Blend distant fog into the sky");
@@ -64,7 +74,7 @@ namespace MoreSledders
             saturation = Prefs.Slider("saturation", 0f, -100f, 80f, "Saturation", "0");
             hue = Prefs.Slider("hue", 0f, -180f, 180f, "Hue shift", "0");
             temperature = Prefs.Slider("temperature", 0f, -60f, 60f, "Temperature", "0", "Negative is colder, positive warmer");
-            bloom = Prefs.Slider("bloom", -1f, -1f, 3f, "Bloom", "0.00", "-1 keeps the game's own bloom");
+            bloom = Prefs.GameSlider("bloom", -1f, 0f, 3f, "Bloom", "0.00", "All the way left leaves it to the game");
         }
 
         public override void OnEnable()
@@ -76,6 +86,7 @@ namespace MoreSledders
         {
             RenderPipelineManager.beginCameraRendering -= BeforeCamera;
             RestoreSky();
+            ShownSky = null;
             if (volumeObject != null) UnityEngine.Object.Destroy(volumeObject);
             volumeObject = null;
             profile = null;
@@ -131,18 +142,31 @@ namespace MoreSledders
         private void UpdateSky()
         {
             var theme = sky.Value;
-            if (theme == "Game sky")
+            if (theme == GameSky)
             {
+                ShownSky = null;
                 if (skyActive) RestoreSky();
                 return;
             }
-            if (paintedTheme != theme)
+            var job = painting;
+            if (job != null && job.Done)
             {
-                if (!painting && paintingTheme != theme) StartPaint(theme);
-                if (painted != null && paintingTheme == theme && !painting) Upload(theme);
-                if (paintedTheme != theme) return;
+                painting = null;
+                if (job.Error != null)
+                {
+                    Log.Error("Could not paint " + job.Theme + ": " + job.Error);
+                    if (job.Theme == theme)
+                    {
+                        Toasts.Show("The " + theme + " sky could not be painted", Toasts.Kind.Error);
+                        sky.Value = paintedTheme ?? GameSky;
+                        return;
+                    }
+                }
+                else if (job.Theme == theme) Upload(theme, job.Pixels);
             }
-            if (skyMaterial == null && domeMaterial == null) return;
+            if (paintedTheme != theme && painting == null) StartPaint(theme);
+            if (paintedTheme == null || (skyMaterial == null && domeMaterial == null)) return;
+            ShownSky = paintedTheme;
             if (!skyActive)
             {
                 originalSkybox = RenderSettings.skybox;
@@ -184,7 +208,7 @@ namespace MoreSledders
                     originalFog = RenderSettings.fogColor;
                     fogSaved = true;
                 }
-                RenderSettings.fogColor = SkyPainter.FogColor(theme) * Mathf.Min(1.2f, skyBrightness.Value);
+                RenderSettings.fogColor = SkyPainter.FogColor(paintedTheme) * Mathf.Min(1.2f, skyBrightness.Value);
             }
             else if (fogSaved)
             {
@@ -195,34 +219,20 @@ namespace MoreSledders
 
         private void StartPaint(string theme)
         {
-            painting = true;
-            paintingTheme = theme;
-            painted = null;
-            Toasts.Show("Painting the " + theme + " sky");
+            var job = new Painting { Theme = theme };
+            painting = job;
             var t = new Thread(() =>
             {
-                try
-                {
-                    painted = SkyPainter.Paint(theme, 2048, 1024);
-                }
-                catch (Exception e)
-                {
-                    Log.Error("Sky paint failed: " + e.Message);
-                }
-                finally
-                {
-                    painting = false;
-                }
+                try { job.Pixels = SkyPainter.Paint(theme, 2048, 1024); }
+                catch (Exception e) { job.Error = e.ToString(); }
+                job.Done = true;
             });
             t.IsBackground = true;
             t.Start();
         }
 
-        private void Upload(string theme)
+        private void Upload(string theme, Color32[] pixels)
         {
-            var pixels = painted;
-            painted = null;
-            if (pixels == null) return;
             if (skyTexture == null)
             {
                 skyTexture = new Texture2D(2048, 1024, TextureFormat.RGBA32, true);
@@ -243,7 +253,6 @@ namespace MoreSledders
                 domeMaterial.SetTexture("_MainTex", skyTexture);
             }
             if (!usingDome && skyActive) DynamicGI.UpdateEnvironment();
-            Toasts.Show("Sky: " + theme, Toasts.Kind.Good);
         }
 
         private void BuildMaterial()
@@ -395,11 +404,8 @@ namespace MoreSledders
 
         public override void OnMenu(Page p)
         {
-            p.Section("Sky", painting ? "painting..." : null);
-            var labels = SkyPainter.Themes;
-            var pick = p.ButtonGrid(3, labels, null);
-            if (pick >= 0) sky.Value = labels[pick];
-            p.Stat("Current", sky.Value);
+            p.Section("Sky", painting != null ? "painting " + painting.Theme : null);
+            p.Choice(sky);
             p.Slider(skyBrightness, "x");
             p.Slider(skySpin, "°/s");
             p.Toggle(matchFog);
