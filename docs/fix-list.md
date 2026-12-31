@@ -261,6 +261,7 @@ Tested on an empty game folder.
 
 ## Not tested
 
+- What most toggles actually do. 55 were switched on and off without errors, but only some were checked for doing what their name says.
 - Anything with other players: the whole Server tab, spectate, stick to rider, tags, bumper.
 - A controller. All of this was keyboard and mouse.
 - Windows itself, including graphics drivers and Windows Defender.
