@@ -20,6 +20,7 @@ All of these keys can be changed in Settings. If the menu key, the menu button a
 | L1 / R1 | Q / E | Previous / next tab |
 | L2 / R2 | Page Up / Page Down | Scroll a page |
 | Options | Ctrl+F, `/`, or just type | Search every tab |
+| Share | U | Update, when a new version is out |
 | Circle | Esc | Back, then close |
 
 The mouse works too: click rows and the tab names at the top, scroll with the wheel, right click a row to reset it. The line above the bottom strip explains the row you are on, and the strip shows what each button does right now.

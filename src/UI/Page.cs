@@ -357,6 +357,18 @@ namespace MoreSledders
             started = true;
         }
 
+        internal void Paragraph(string text)
+        {
+            if (filter.Length > 0 || Invoking) return;
+            serial++;
+            var w = width - Inset - Edge;
+            var h = Draw.WrappedHeight(text, Body, w);
+            var r = new Rect(x0 + Inset, y + Draw.S(2), w, h);
+            if (Visible(r)) Draw.Wrapped(r, text, Body, Theme.Text);
+            y += h + Draw.S(12);
+            started = true;
+        }
+
         public void Space(float amount = 12f)
         {
             if (filter.Length > 0 || Invoking) return;

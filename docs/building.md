@@ -22,22 +22,25 @@ The result is `dist`:
 | `MELONLOADER` | You want the MelonLoader version too. Point it at `MelonLoader/net472/MelonLoader.dll` from [their release](https://github.com/LavaGang/MelonLoader/releases) |
 | `WINEPREFIX` | You want to reuse a Wine folder instead of making `.wine` here |
 
-## Trying your build, and releasing it
-
-`release.sh` builds everything from scratch and packs `MoreSledders.tar.gz` for the Linux command and `MoreSledders.zip` for Windows. It needs `MELONLOADER`. To install your own build instead of the published one:
+## Releasing an update
 
 ```
-MELONLOADER=/path/to/MelonLoader/net472/MelonLoader.dll ./release.sh
+./release.sh 2.1.1 "What changed" "Another thing that changed"
+```
+
+That sets the version, adds the lines to `CHANGELOG.md`, builds, shows what is about to go out, and after Enter commits everything, pushes it and makes the release on GitHub. Everyone's game offers it the next time it starts. If you already wrote a section for that version in `CHANGELOG.md`, leave the lines out.
+
+`install.sh` and `install.ps1` are read straight from `main`, so a change to them is live as soon as it is pushed. GitHub runs `install.ps1` in Windows PowerShell against a pretend game folder on every change to it.
+
+## Trying it before you release it
+
+Without a version, `./release.sh` only packs `MoreSledders.tar.gz` for the Linux command and `MoreSledders.zip` for Windows and the updater. It downloads MelonLoader 0.7.5 once, to build against. To install what you just packed:
+
+```
 MORESLEDDERS_PACKAGE=file://$PWD/dist/MoreSledders.tar.gz ./install.sh
 ```
 
-The install commands always take the newest release. To make one, change `Version` in `src/Boot.cs` and in `melon/Starter.cs`, push, and run:
-
-```
-gh release create v2.0.1 dist/MoreSledders.tar.gz dist/MoreSledders.zip --title "More Sledders 2.0.1" --notes "What changed"
-```
-
-`install.sh` and `install.ps1` themselves are read straight from `main`, so a change to them is live as soon as it is pushed. GitHub runs `install.ps1` in Windows PowerShell against a pretend game folder on every change to it.
+To try the updater without a release, start the game with `MORESLEDDERS_UPDATES` set to the address of a file that looks like [GitHub's list of releases](https://api.github.com/repos/ripoutis/more-sledders/releases).
 
 ## What is where
 

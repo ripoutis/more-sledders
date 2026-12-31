@@ -35,6 +35,7 @@ namespace MoreSledders
         private const string SearchControl = "moresledders-search";
         private const string SubControls = "controls";
         private const string SubPins = "pins";
+        private const string SubNews = "news";
         private static readonly string[] groups = { "RIDE", "WORLD", "MODS", "LOADER" };
         private static readonly string[] sides = { "Left", "Right" };
         private static readonly string[] views = { "Controller", "Keyboard", "Free keys" };
@@ -115,6 +116,7 @@ namespace MoreSledders
             readouts = prefs.Choice("readouts", "Bottom left", Hud.SpotNames, "Where the readouts sit", "Speed, frame rate and position. They move out of the way of the game's own minimap, gauges and prompts.");
             blockInput = prefs.Toggle("block_input", true, "Pause game controls in the menu", "Your sled ignores keys, mouse and pad while the menu is open");
             lastTab = prefs.Hidden("tab", "");
+            Updater.Init(prefs, lastTab.Value.Length > 0);
             Theme.SetAccent(accent.Value);
             accent.Changed += v => Theme.SetAccent(v);
             activeKey = lastTab.Value;
@@ -425,6 +427,7 @@ namespace MoreSledders
             if (Pad.Pressed(PadButton.R1)) SwitchTab(1);
             if (Pad.Pressed(PadButton.L1)) SwitchTab(-1);
             if (Pad.Pressed(PadButton.Options)) OpenSearch();
+            if (Pad.Pressed(PadButton.Share)) PressBar();
             if (Pad.Pressed(PadButton.Cross))
             {
                 Nav.Activate = true;
@@ -495,6 +498,7 @@ namespace MoreSledders
                     }
                     if (kb.qKey.wasPressedThisFrame) SwitchTab(-1);
                     if (kb.eKey.wasPressedThisFrame) SwitchTab(1);
+                    if (kb.uKey.wasPressedThisFrame) PressBar();
                 }
                 if (kb.pageDownKey.wasPressedThisFrame)
                 {
@@ -694,6 +698,8 @@ namespace MoreSledders
                 case 'r':
                 case 'p':
                     return true;
+                case 'u':
+                    return Updater.BarText != null;
             }
             return false;
         }
@@ -818,7 +824,8 @@ namespace MoreSledders
             else bodyTop = TabHeader(d, top, pad, list, active);
 
             var strip = new Rect(d.x, d.yMax - Draw.S(56), d.width, Draw.S(56));
-            var hint = new Rect(d.x + pad, strip.y - Draw.S(54), d.width - pad * 2f, Draw.S(46));
+            var bar = UpdateBar(d, strip.y, pad);
+            var hint = new Rect(d.x + pad, bar - Draw.S(54), d.width - pad * 2f, Draw.S(46));
             var body = new Rect(d.x + Draw.S(12), bodyTop, d.width - Draw.S(28), hint.y - Draw.S(10) - bodyTop);
 
             if (!searchMode && sub == null && active.Raw != null)
@@ -923,11 +930,48 @@ namespace MoreSledders
             return my + mh + Draw.S(22);
         }
 
+        private static float UpdateBar(Rect d, float bottom, float pad)
+        {
+            var text = Updater.BarText;
+            if (text == null || searchMode || sub == SubNews) return bottom;
+            var e = Event.current;
+            var action = Updater.BarAction;
+            var r = new Rect(DrawerOnRight ? d.x + Draw.One : d.x, bottom - Draw.S(52), d.width - Draw.One, Draw.S(52));
+            var hot = IsOpen && action != null && r.Contains(e.mousePosition);
+            Draw.Round(r, hot ? Theme.TileHover : Theme.Tile, 0f);
+            var right = d.xMax - pad;
+            if (action != null)
+            {
+                var gw = Pad.Active ? Icons.GlyphWidth(PadButton.Share) : Icons.CapWidth("U");
+                var aw = Draw.Width(action, 17, true);
+                var ar = new Rect(right - aw - Draw.One, r.y, aw + Draw.S(2), r.height);
+                var g = new Rect(ar.x - Draw.S(10) - gw, Mathf.Round(r.center.y - Draw.S(13)), gw, Draw.S(26));
+                if (Pad.Active) Icons.Glyph(PadButton.Share, g, Theme.Accent);
+                else Icons.Cap(g, "U", Theme.Accent);
+                Draw.Text(ar, action, 17, Theme.Accent, Anchor.Left, true);
+                right = g.x - Draw.S(12);
+            }
+            Draw.Text(new Rect(d.x + pad, r.y, right - d.x - pad, r.height), text, 17, Theme.Text);
+            if (hot && e.type == EventType.MouseDown && e.button == 0)
+            {
+                PressBar();
+                e.Use();
+            }
+            return r.y;
+        }
+
+        private static void PressBar()
+        {
+            if (Updater.BarText == null || searchMode || sub == SubNews) return;
+            if (Updater.Now == Updater.State.Offered || Updater.Now == Updater.State.Failed) Updater.Press();
+            else if (Updater.BarAction != null) OpenSub(SubNews);
+        }
+
         private static float SubHeader(Rect d, float top, float pad, Tab parent)
         {
             var e = Event.current;
             var row = new Rect(d.x + pad, top, d.width - pad * 2f, Draw.S(52));
-            var title = sub == SubControls ? "Controls" : "Favourites";
+            var title = sub == SubControls ? "Controls" : sub == SubNews ? "What's new" : "Favourites";
             Draw.Title(row, title, 40, Theme.Text, Anchor.Center);
             var tw = Mathf.Min(Draw.TitleWidth(title, 40), row.width * 0.6f);
             var room = (row.width - tw) / 2f - Draw.S(14);
@@ -1196,9 +1240,10 @@ namespace MoreSledders
 
         private static void DrawSub(float w, float h, Tab holder)
         {
-            page.Begin(sub == SubControls ? "sys:sub:controls" : "sys:sub:pins", w, h, holder.Scroll, true);
+            page.Begin("sys:sub:" + sub, w, h, holder.Scroll, true);
             page.AllowPins = false;
             if (sub == SubControls) DrawControls(page);
+            else if (sub == SubNews) DrawNews(page);
             else DrawPins(page);
             holder.Content = page.End(holder.Scroll);
         }
@@ -1419,8 +1464,28 @@ namespace MoreSledders
             }
         }
 
+        private static void DrawNews(Page p)
+        {
+            Updater.ReadChanges();
+            foreach (var release in Updater.Newer) DrawRelease(p, release, "not installed yet");
+            foreach (var release in Updater.Installed) DrawRelease(p, release, release.Date);
+            if (Updater.Newer.Count + Updater.Installed.Count == 0) p.Note("CHANGELOG.md is missing from the MoreSledders folder.");
+        }
+
+        private static void DrawRelease(Page p, Updater.Release release, string note)
+        {
+            p.Section(release.Name, note);
+            foreach (var change in release.Changes) p.Paragraph(change);
+        }
+
         private static void DrawSettings(Page p)
         {
+            p.Section("Updates");
+            var waiting = Updater.Now == Updater.State.Offered || Updater.Now == Updater.State.Failed;
+            if (p.Action(Updater.RowLabel, waiting ? ButtonKind.Primary : ButtonKind.Normal, Updater.RowValue, false)) Updater.Press();
+            p.Toggle(Updater.AtStart);
+            if (p.Link("What's new", null, "What changed in each version")) OpenSub(SubNews);
+
             p.Section("Opening the menu");
             p.Keybind(menuKey);
             p.PadBind(menuPad);

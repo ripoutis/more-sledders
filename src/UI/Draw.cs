@@ -503,6 +503,11 @@ namespace MoreSledders
 
         public static void Show(string text, Kind kind = Kind.Info)
         {
+            Show(text, kind, 0f);
+        }
+
+        internal static void Show(string text, Kind kind, float least)
+        {
             if (string.IsNullOrEmpty(text)) return;
             lock (gate)
             {
@@ -512,7 +517,7 @@ namespace MoreSledders
                         if (old.Born >= 0f) old.Born = float.MinValue;
                         return;
                     }
-                items.Add(new Toast { Text = text, Kind = kind, Born = -1f, Life = Mathf.Min(9f, 3.2f + text.Length * 0.04f), Y = -1f });
+                items.Add(new Toast { Text = text, Kind = kind, Born = -1f, Life = Mathf.Max(least, Mathf.Min(9f, 3.2f + text.Length * 0.04f)), Y = -1f });
                 if (items.Count > Most) items.RemoveAt(0);
             }
         }

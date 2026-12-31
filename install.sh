@@ -194,7 +194,7 @@ remove() {
     override "" || true
   fi
   rm -f "$starter" "$command" "$shortcuts/sledders-modded.desktop" "$shortcuts/sledders-vanilla.desktop"
-  rm -rf "$mod"/{core,licences,ExampleMod,Logs} "$mod"/{MoreSledders.dll,MoreSledders.pdb,version.txt}
+  rm -rf "$mod"/{core,licences,ExampleMod,Logs} "$mod"/{MoreSledders.dll,MoreSledders.pdb,version.txt,CHANGELOG.md}
   rmdir "$mod/Mods" "$mod" 2>/dev/null || true
   echo "More Sledders is gone."
   [ ! -d "$mod" ] || echo "Your settings, photos and other mods are still in $(short "$mod"). Delete that folder if you don't want them."

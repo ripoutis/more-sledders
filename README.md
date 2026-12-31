@@ -26,7 +26,9 @@ The command finds the game in your Steam libraries, puts the mod in its folder a
 
 ### Update or remove
 
-Run the same command again. It asks if you want the newest version or want the mod gone. Your settings survive both.
+The game tells you when there is a new version. Open the menu, press U and restart Sledders. What changed is under What's new in Settings and in the [changelog](CHANGELOG.md). To find out, the mod asks GitHub once every time the game starts. You can turn that off in Settings.
+
+Running the install command again also gets the newest version, and it is how you remove the mod. Your settings survive both.
 
 ### Playing without the mod
 
@@ -64,5 +66,6 @@ To find the game folder, right click Sledders in Steam > Manage > Browse local f
 - [Writing your own mods for it](docs/writing-mods.md)
 - [Building from source](docs/building.md)
 - [Fix list](docs/fix-list.md)
+- [Changelog](CHANGELOG.md)
 
 More Sledders is not made by or connected to Hanki Games.

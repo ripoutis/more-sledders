@@ -133,7 +133,7 @@ param([string]$Action)
         Test-Closed
         $old = @($starter)
         if ((Get-Loader) -eq 'ours') { $old += $dll, $cfg }
-        foreach ($name in 'core', 'licences', 'ExampleMod', 'Logs', 'MoreSledders.dll', 'MoreSledders.pdb', 'version.txt') { $old += Join-Path $mod $name }
+        foreach ($name in 'core', 'licences', 'ExampleMod', 'Logs', 'MoreSledders.dll', 'MoreSledders.pdb', 'version.txt', 'CHANGELOG.md') { $old += Join-Path $mod $name }
         foreach ($path in $old) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force } }
         foreach ($path in (Join-Path $mod 'Mods'), $mod) {
             if ((Test-Path -LiteralPath $path) -and -not (Get-ChildItem -LiteralPath $path -Force)) { Remove-Item -LiteralPath $path }

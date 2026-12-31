@@ -14,10 +14,10 @@ export WINEDEBUG=-all
 [ -z "$melon" ] || [ -f "$melon" ] || { echo "MELONLOADER should point at MelonLoader.dll, and $melon does not exist."; exit 1; }
 mkdir -p "$dist/MoreSledders/core" "$dist/MoreSledders/Mods" "$dist/MoreSledders/licences" "$dist/Doorstop" "$WINEPREFIX"
 
-references=(mscorlib netstandard System System.Core
+references=(mscorlib netstandard System System.Core System.IO.Compression Newtonsoft.Json
   UnityEngine UnityEngine.CoreModule UnityEngine.IMGUIModule UnityEngine.UIModule UnityEngine.UIElementsModule UnityEngine.AudioModule
   UnityEngine.PhysicsModule UnityEngine.ParticleSystemModule UnityEngine.TerrainModule UnityEngine.TerrainPhysicsModule
-  UnityEngine.TextRenderingModule UnityEngine.InputModule Unity.InputSystem Unity.Addressables Unity.ResourceManager
+  UnityEngine.TextRenderingModule UnityEngine.InputModule UnityEngine.UnityWebRequestModule Unity.InputSystem Unity.Addressables Unity.ResourceManager
   Unity.RenderPipelines.Core.Runtime Unity.RenderPipelines.Universal.Runtime)
 flags=(-nologo -nostdlib -noconfig -langversion:9 -optimize+ -target:library -nowarn:1701,1702 -pathmap:"$(winepath -w "$here" | tr -d '\r')=MoreSledders")
 

@@ -64,6 +64,7 @@ namespace MoreSledders
                 return;
             }
             Run("the startup commands", ConCommands.Startup);
+            Run("looking for updates", Updater.Begin);
             var open = Keys.Name(Menu.MenuKey);
             if (Menu.OpenHint != open) open += " or " + Menu.OpenHint;
             Log.Info("Loader", "Ready. " + ModLoader.Entries.Count + " mods. Press " + open + " for the menu, " + Keys.Name(DevConsole.ConsoleKey) + " for the console.");
