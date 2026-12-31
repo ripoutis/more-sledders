@@ -70,7 +70,13 @@ echo
 git add -A
 git status --short
 if [ -t 0 ]; then read -rp "Press Enter to publish this, or Ctrl+C to stop. "; fi
-git commit -qm "More Sledders $version" -m "$(changes "$version")"
+git diff --cached --quiet || git commit -qm "More Sledders $version" -m "$(changes "$version")"
 git push -q origin main
-{ changes "$version"; echo; echo "[How to install](https://github.com/ripoutis/more-sledders#install)"; } |
-  gh release create "v$version" dist/MoreSledders.tar.gz dist/MoreSledders.zip --target main --title "More Sledders $version" --notes-file -
+notes="$(changes "$version")
+
+[How to install](https://github.com/ripoutis/more-sledders#install)"
+for try in 1 2 3; do
+  if gh release create "v$version" dist/MoreSledders.tar.gz dist/MoreSledders.zip --target main --title "More Sledders $version" --notes "$notes"; then exit; fi
+  sleep 5
+done
+stop "The code is pushed, but GitHub did not take the release. Run ./release.sh $version again."
