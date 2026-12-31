@@ -60,6 +60,7 @@ if [ $# -gt 0 ]; then
 fi
 [ -n "$(changes "$version")" ] || stop "Say what changed: ./release.sh $version \"What changed\""
 sed -i -E "s/(const string Version = \").*(\";)/\1$version\2/" src/Boot.cs
+sed -i -E "s/^(\| Last updated \| ).*/\1$(LC_ALL=C date +'%-d %B %Y'), version $version |/" README.md
 sed -i -E "s/(MelonInfo\(.*\"More Sledders\", \")[^\"]*/\1$version/" melon/Starter.cs
 pack
 

@@ -42,18 +42,6 @@ MORESLEDDERS_PACKAGE=file://$PWD/dist/MoreSledders.tar.gz ./install.sh
 
 To try the updater without a release, start the game with `MORESLEDDERS_UPDATES` set to the address of a file that looks like [GitHub's list of releases](https://api.github.com/repos/ripoutis/more-sledders/releases).
 
-## Blocking someone
-
-`offend.sh` puts a Steam account on `blocked.txt` or takes it off, and pushes that to `main`. It needs write access to the repo.
-
-```
-./offend.sh add https://steamcommunity.com/id/someone "Why, they get to read this"
-./offend.sh remove https://steamcommunity.com/id/someone
-./offend.sh list
-```
-
-It also takes a friend code or a 17 digit Steam ID. `src/Offend.cs` is the part in the game.
-
 ## What is where
 
 | Folder | Has |
