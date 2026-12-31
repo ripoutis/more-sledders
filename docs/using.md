@@ -6,7 +6,7 @@
 - Keep holding any of those to get the favourites wheel instead. Tilt a stick or move the mouse at what you want, then let go. It holds up to 8 pinned toggles or actions and works without opening the menu.
 - **F10** opens the console.
 
-All of these keys can be changed in Settings. If the menu key, the menu button and L3 + R3 all end up off, the menu key goes back to Insert so you can't lock yourself out.
+All of these keys can be changed under Setup > Keys and buttons. If the menu key, the menu button and L3 + R3 all end up off, the menu key goes back to Insert so you can't lock yourself out.
 
 ## Getting around
 
@@ -18,24 +18,24 @@ All of these keys can be changed in Settings. If the menu key, the menu button a
 | Square | R or Backspace | Reset the row to default, or the second action on rows that have one |
 | Triangle | P | Pin to the wheel. On a key row it clears the key |
 | L1 / R1 | Q / E | Previous / next tab |
-| L2 / R2 | Page Up / Page Down | Scroll a page |
+| L2 / R2 | Shift+Tab / Tab, or Page Up / Page Down | Previous / next section |
 | Options | Ctrl+F, `/`, or just type | Search every tab |
 | Share | U | Update, when a new version is out |
 | Circle | Esc | Back, then close |
 
-The mouse works too: click rows and the tab names at the top, scroll with the wheel, right click a row to reset it. The line above the bottom strip explains the row you are on, and the strip shows what each button does right now.
+The mouse works too: click rows and the tab names at the top, scroll with the wheel, right click a row to reset it. A note beside the row explains what it does, and the strip shows what each button does right now.
 
 To change a key, use the key row and press the new key. Esc clears it, Circle cancels. For a pad button, press the button you want on the pad; Esc cancels.
 
-The game's controls pause while the menu is open, so the sled doesn't drive off while you scroll. You can turn that off in Settings.
+The game's controls pause while the menu is open, so the sled doesn't drive off while you scroll. You can turn that off in Setup.
 
 ## Reset to defaults
 
 - **One setting:** Square, R, Backspace or right click on the row. The bottom strip only offers it when the row is changed.
-- **One tab:** "Reset this tab" at the bottom of every tab. It shows how many settings are changed and needs a second press.
-- **Everything:** Settings > Reset > hold "Reset everything". Your menu key, menu button and console key stay.
+- **One page:** "Reset this page" at the bottom of every tab. It shows how many settings are changed and needs a second press.
+- **Everything:** Setup > Reset > hold "Reset everything". Your menu key, menu button and console key stay.
 
-"Undo the last reset", in the same place, takes back a tab reset or a full one, saved sled paint too. It still works after a restart and goes back up to five resets.
+"Undo the last reset", in the same place, takes back a page reset or a full one, saved sled paint too. It still works after a restart and goes back up to five resets.
 
 The console has the same: `revert <cvar>`, `revert_group <tab>`, `revert_all`, `undo_reset` and `differences`.
 
@@ -62,7 +62,7 @@ Fly, Beyblade, the planet, your sled's gravity and the hidden HUD are not saved.
 | Backspace | Undo last spawn |
 | Space | Teleport to the map cursor, only while the map is open |
 
-On the pad only the menu (touchpad, L3 + R3) and the map teleport (R3 while the map is open) are bound. Every other pad button is already a game control, so most tabs have their own pad rows for the ones you can spare. Settings > Controls lists what the game uses and which keys are free.
+On the pad only the menu (touchpad, L3 + R3) and the map teleport (R3 while the map is open) are bound. Every other pad button is already a game control, and Setup > Keys and buttons is where you give the ones you can spare to the mod. Setup > Game controls lists what the game uses and which keys are free.
 
 Delete and Backspace do nothing until you have spawned something. None of the mod keys fire while the menu, the wheel, the console or photo mode is open.
 

@@ -69,7 +69,7 @@ namespace MoreSledders
         {
             logChat = Prefs.Toggle("log_chat", true, "Put chat in the log");
             logConsole = Prefs.Toggle("log_console", false, "Copy the log to the console");
-            joinToasts = Prefs.Toggle("join_toasts", false, "Toast when riders join or leave");
+            joinToasts = Prefs.Toggle("join_toasts", false, "Popup when riders join or leave");
 
             ConCommands.Add("status", "status: server name, region, join code, admin and every rider with #id, platform and distance", a => Status());
             ConCommands.Add("kick", "kick <name|#id>: removes a rider from the session, they can't rejoin it. Admin only", a => KickCommand(a));

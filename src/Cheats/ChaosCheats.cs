@@ -319,7 +319,7 @@ namespace MoreSledders
             var keyClash = Clashes();
             if (keyClash != null) p.Note(keyClash, true);
 
-            if (!avalanche.Scanned && Game.HasSled && !p.Searching) avalanche.Scan();
+            if (!avalanche.Scanned && Game.HasSled && !p.Searching && p.Shows("Avalanche")) avalanche.Scan();
             p.Section("Avalanche", avalanche.Live > 0 ? avalanche.Live + " pieces out" : null);
             if (!Game.HasSled) p.Note("Load into a map to start one.");
             else if (avalanche.Loading) p.Note("Loading rocks and snow.");
@@ -368,7 +368,7 @@ namespace MoreSledders
             p.Section("Planet", planet.Value == "Earth" ? null : planet.Value);
             p.Choice(planet);
             p.Note(ChaosPlanet.Blurbs[ChaosPlanet.Index(planet.Value)] + " " + world.Readout());
-            p.Note("Changes gravity for everything in your game, props and loose objects included. The Sled tab's gravity slider multiplies whatever the planet sets. Earth puts the game's own values back.");
+            p.Note("Changes gravity for everything in your game, props and loose objects included. The gravity slider in Sled multiplies whatever the planet sets. Earth puts the game's own values back.");
 
             p.Section("Garage paint", Game.HasSled ? Game.SledName : null);
             p.Toggle(paint);

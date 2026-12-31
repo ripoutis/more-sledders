@@ -333,7 +333,7 @@ namespace MoreSledders
             if (act == 0) SetMode(mode == Mode.Free ? Mode.Off : Mode.Free);
             if (act == 1) SetMode(mode == Mode.Orbit ? Mode.Off : Mode.Orbit);
             p.Toggle(freezeSled);
-            p.Toggle(hideHud);
+            p.Toggle(hideHud, Bind(hudKey));
             p.Toggle(hideToasts);
 
             var players = Game.Players;
@@ -352,13 +352,13 @@ namespace MoreSledders
             p.Slider(specDistance, " m");
             p.Slider(specHeight, " m");
 
-            p.Section("Freecam");
+            p.Section("Freecam feel");
             p.Slider(freeSpeed, " m/s");
             p.Slider(lookSpeed, "x");
             p.Slider(smoothing);
             p.Note("WASD to fly, mouse to look, Space and Ctrl for up and down. On a pad: sticks, R2 and L2.");
 
-            p.Section("Orbit");
+            p.Section("Orbit feel");
             p.Slider(orbitDistance, " m");
             p.Slider(orbitHeight, " m");
             p.Slider(orbitSpeed, " °/s");

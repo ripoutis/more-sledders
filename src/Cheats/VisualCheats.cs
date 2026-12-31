@@ -68,7 +68,7 @@ namespace MoreSledders
             noDof = Prefs.Toggle("no_dof", false, "No depth of field");
             noVignette = Prefs.Toggle("no_vignette", false, "No vignette");
             noGrain = Prefs.Toggle("no_grain", false, "No film grain");
-            noChromatic = Prefs.Toggle("no_chromatic", false, "No color fringing");
+            noChromatic = Prefs.Toggle("no_chromatic", false, "No colour fringing");
             exposure = Prefs.Slider("exposure", 0f, -2f, 2f, "Exposure", "0.00");
             contrast = Prefs.Slider("contrast", 0f, -60f, 60f, "Contrast", "0");
             saturation = Prefs.Slider("saturation", 0f, -100f, 80f, "Saturation", "0");
@@ -164,7 +164,11 @@ namespace MoreSledders
                 }
                 else if (job.Theme == theme) Upload(theme, job.Pixels);
             }
-            if (paintedTheme != theme && painting == null) StartPaint(theme);
+            if (paintedTheme != theme && painting == null)
+            {
+                if (SkyPhotos.Has(theme)) ShowPhoto(theme);
+                else StartPaint(theme);
+            }
             if (paintedTheme == null || (skyMaterial == null && domeMaterial == null)) return;
             ShownSky = paintedTheme;
             if (!skyActive)
@@ -231,19 +235,33 @@ namespace MoreSledders
             t.Start();
         }
 
+        private void ShowPhoto(string theme)
+        {
+            try { Show(theme, SkyPhotos.Load(theme)); }
+            catch (Exception e)
+            {
+                Log.Error("Could not load " + theme + ": " + e);
+                Toasts.Show("The " + theme + " sky could not be loaded", Toasts.Kind.Error);
+                sky.Value = paintedTheme ?? GameSky;
+            }
+        }
+
         private void Upload(string theme, Color32[] pixels)
         {
-            if (skyTexture == null)
-            {
-                skyTexture = new Texture2D(2048, 1024, TextureFormat.RGBA32, true);
-                skyTexture.wrapModeU = TextureWrapMode.Repeat;
-                skyTexture.wrapModeV = TextureWrapMode.Clamp;
-                skyTexture.filterMode = FilterMode.Trilinear;
-                skyTexture.anisoLevel = 4;
-                skyTexture.hideFlags = HideFlags.HideAndDontSave;
-            }
-            skyTexture.SetPixels32(pixels);
-            skyTexture.Apply(true);
+            var texture = new Texture2D(2048, 1024, TextureFormat.RGBA32, false);
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            Show(theme, texture);
+        }
+
+        private void Show(string theme, Texture2D texture)
+        {
+            texture.wrapModeU = TextureWrapMode.Repeat;
+            texture.wrapModeV = TextureWrapMode.Clamp;
+            texture.filterMode = FilterMode.Bilinear;
+            texture.hideFlags = HideFlags.HideAndDontSave;
+            if (skyTexture != null) UnityEngine.Object.Destroy(skyTexture);
+            skyTexture = texture;
             paintedTheme = theme;
             if (skyMaterial == null && domeMaterial == null) BuildMaterial();
             if (skyMaterial != null) skyMaterial.SetTexture("_MainTex", skyTexture);
@@ -406,16 +424,17 @@ namespace MoreSledders
         {
             p.Section("Sky", painting != null ? "painting " + painting.Theme : null);
             p.Choice(sky);
+            if (sky.Value == "Galaxy") p.Note("Photo: ESO/S. Brunier, CC BY 4.0, turned, and faded at the horizon.");
             p.Slider(skyBrightness, "x");
             p.Slider(skySpin, "°/s");
             p.Toggle(matchFog);
 
-            p.Section("Camera");
+            p.Section("View");
             p.Toggle(customFov);
             p.Slider(fov, "°");
             p.Toggle(noShake);
 
-            p.Section("Effects");
+            p.Section("Blur and grain");
             p.Toggle(noMotionBlur);
             p.Toggle(noDof);
             p.Toggle(noVignette);
@@ -423,7 +442,7 @@ namespace MoreSledders
             p.Toggle(noChromatic);
             p.Slider(bloom);
 
-            p.Section("Color");
+            p.Section("Colours");
             var look = p.Buttons("Game", "Vivid", "Cinematic", "Frozen", "Golden", "Noir");
             if (look >= 0) ApplyLook(look);
             p.Slider(exposure);

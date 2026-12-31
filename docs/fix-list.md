@@ -11,10 +11,10 @@ Changed on 31 December 2026 and tried on Hills, single player, keyboard and mous
 | Number | State |
 | --- | --- |
 | 1 to 12, 14 to 23 | Changed and tried |
-| 13 | Changed and tried. Gravity still sits in two tabs until the new menu is built |
-| 24 | Not changed. Waits for a yes on the new menu |
-| 25 | Only the double "Pick under crosshair" is gone. Keyboard and controller rows get one page in the new menu |
-| 27 | The dots in the banners are gone. Switches, slider bars and long notes wait for the new menu |
+| 13 | Changed and tried. The sled's own gravity is on Sled, the planet's is on World |
+| 24 | Changed and tried. 7 tabs since 2.3.0 |
+| 25 | Changed and tried. Every key and button is on one page under Setup |
+| 27 | Changed and tried. The new menu has check boxes and the game's own fonts and outlines |
 | 26 | Changed and tried. Sliders say "Game" when the game decides, and have a small mark at their default |
 | 28 | Changed and tried |
 | 29, 30 | Changed and tried on Hills only |

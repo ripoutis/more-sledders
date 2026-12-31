@@ -240,6 +240,26 @@ namespace MoreSledders
             return Backup(new[] { this }) == null ? -1 : ResetGroup();
         }
 
+        internal static int ResetSome(List<Pref> some)
+        {
+            var owners = new List<Prefs>();
+            var count = 0;
+            foreach (var pref in some)
+                if (Resettable(pref) && !pref.IsDefault && pref.Owner != null && !owners.Contains(pref.Owner)) owners.Add(pref.Owner);
+            if (owners.Count == 0) return 0;
+            if (Backup(owners) == null) return -1;
+            foreach (var pref in some)
+            {
+                if (!Resettable(pref) || pref.IsDefault) continue;
+                pref.Reset();
+                count++;
+            }
+            foreach (var owner in owners) owner.Save();
+            return count;
+        }
+
+        internal static bool CanReset(Pref pref) { return Resettable(pref); }
+
         private int ResetGroup()
         {
             var count = 0;

@@ -101,7 +101,7 @@ namespace MoreSledders
             }
             if (Pins.Count >= Max)
             {
-                Toasts.Show("The wheel holds 8. Unpin one first, in Settings or on its row.", Toasts.Kind.Error);
+                Toasts.Show("The wheel holds 8. Unpin one first, in Setup or on its row.", Toasts.Kind.Error);
                 return;
             }
             Pins.Add(new Pin { Cvar = cvar, Tab = cvar == null ? tab : null, Label = label, Section = section, Index = index });
@@ -128,7 +128,7 @@ namespace MoreSledders
         internal static string Describe(Pin pin)
         {
             if (pin.Cvar != null) return "Toggle, " + pin.Cvar;
-            return "Action in " + Menu.TabTitle(pin.Tab);
+            return "Action in " + Menu.Place(pin.Tab, pin.Section);
         }
 
         internal static void Show()
@@ -205,7 +205,7 @@ namespace MoreSledders
         private static string State(int i)
         {
             var pin = Pins[i];
-            if (pin.Cvar == null) return Menu.TabTitle(pin.Tab);
+            if (pin.Cvar == null) return Menu.Place(pin.Tab, pin.Section);
             var t = toggles[i];
             return t == null ? "Not loaded" : t.Value ? "On" : "Off";
         }

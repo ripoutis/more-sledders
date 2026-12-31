@@ -485,7 +485,6 @@ namespace MoreSledders
         public override void OnMenu(Page p)
         {
             if (!Game.HasSled) p.Note("Get on a sled to use these. Settings stay saved and apply as soon as you ride.");
-            else p.Note("Riding " + Game.SledName + ". Right click a slider to reset it.");
 
             p.Section("Actions");
             var act = p.ButtonGrid(3, new[] { "Boost", "Hop", "Flip upright", "Full stop", "Refuel", "Last checkpoint", "Mark spot", "Back to mark" },
@@ -529,18 +528,18 @@ namespace MoreSledders
             p.Slider(damping, "x");
             p.Slider(track, "x");
 
-            p.Section("Ride");
+            p.Section("Rider");
             p.Toggle(noBail);
             p.Toggle(infiniteFuel);
             p.Toggle(headlights);
             p.Slider(gravity, "x");
             p.Section("Fly");
-            p.Toggle(fly);
+            p.Toggle(fly, Bind(flyKey, flyPad));
             p.Slider(flySpeed, " m/s");
             p.Toggle(followCamera);
             p.Toggle(noclip);
             p.Toggle(keepMomentum);
-            p.Section("Launch");
+            p.Section("Boost and hop");
             p.Slider(boostStrength);
             p.Slider(hopStrength);
 

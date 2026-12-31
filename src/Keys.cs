@@ -246,6 +246,20 @@ namespace MoreSledders
             return name;
         }
 
+        private static HashSet<string> names;
+
+        internal static bool IsKeyName(string text)
+        {
+            if (names == null)
+            {
+                names = new HashSet<string>();
+                foreach (Key key in Enum.GetValues(typeof(Key))) names.Add(Name(key));
+                foreach (PadButton button in Enum.GetValues(typeof(PadButton))) names.Add(Pad.Name(button));
+                names.Remove(Name(Key.None));
+            }
+            return names.Contains(text);
+        }
+
         public static string ConName(Key key)
         {
             if (key == Key.None) return "none";

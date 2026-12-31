@@ -260,7 +260,7 @@ namespace MoreSledders
             if (matTried && lineMat == null) p.Note("No line shader was found in this build, so boxes cannot be drawn.", true);
 
             p.Section("Physics");
-            p.Note("Gravity for your sled is in the Sled tab. Game speed is in the World tab.");
+            p.Note("Gravity for your sled is in Sled, under Rider. Game speed is in World.");
 
             p.Section("Console commands");
             p.Note("ent_text prints the object under the crosshair. ent_fire <name> <enable|disable|destroy> acts on the first object with that name. report_entities counts loaded components by type.");

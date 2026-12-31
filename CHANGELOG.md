@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.3.0, 31 December 2026
+
+- New menu. 7 tabs instead of 15: Sled, Tricks, Travel, World, Camera, Online and Setup
+- Every key and controller button is on one page, Setup > Keys and buttons
+- Tab jumps to the next section
+- The Galaxy sky is a real photo of the Milky Way and no longer turns into a cone when you look up. The other skies are still the old ones
+- The mod tells me your Steam ID, the mod version and when you play, so I can see how many people use it. Turn off "Count me as a player" in Setup if you don't want that
+- The World tab no longer stops working when you open it on the title screen
+
 ## 2.2.1, 31 December 2026
 
 - The mod looks at the block list every 2 minutes instead of every 10

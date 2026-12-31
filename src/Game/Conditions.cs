@@ -123,7 +123,9 @@ namespace MoreSledders
         {
             get
             {
-                var setup = R.Call(R.Instance("WeatherManager"), "get_WeatherCurrent", Type.EmptyTypes) as UnityEngine.Object;
+                var manager = R.Instance("WeatherManager");
+                if (!R.Alive(manager) || R.Get(manager, "Forecast") == null) return null;
+                var setup = R.Call(manager, "get_WeatherCurrent", Type.EmptyTypes) as UnityEngine.Object;
                 return setup != null ? R.Get<string>(setup, "displayName") : null;
             }
         }

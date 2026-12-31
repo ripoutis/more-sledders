@@ -202,6 +202,8 @@ namespace MoreSledders
             if (!Conditions.TimeReady) p.Note("This version of Sledders keeps its clock somewhere else, so the time cannot be held.", true);
             p.Toggle(lockTime);
             var shown = lockTime.Value || float.IsNaN(now) ? hour.Value : now;
+            p.Owns(hour);
+            p.Owns(weatherName);
             var h = p.Slider(hour.Label, shown, 0f, 24f, "0.00", float.NaN, Clock(shown), "");
             if (Math.Abs(h - shown) > 0.0001f)
             {
@@ -235,12 +237,12 @@ namespace MoreSledders
                 if (next >= 0 && next != selected) weatherName.Value = next == 0 ? Forecast : setups[next - 1].Name;
             }
 
-            p.Section("Map");
+            p.Section("Fast travel");
             if (p.Button("Reveal the whole map", ButtonKind.Primary, "Clears the fog on the map for this level")) RevealMap();
             p.Toggle(fastTravel);
             p.Toggle(freeTravel);
 
-            p.Section("Game");
+            p.Section("Speed");
             p.Slider(gameSpeed, "x");
         }
     }

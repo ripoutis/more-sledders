@@ -807,7 +807,7 @@ namespace MoreSledders
             p.Section("Physgun");
             p.Note("Hold " + Bind(grabKey) + " on a prop to carry it. Scroll pulls it closer or pushes it away, right click freezes it in place, letting go throws it. Only you see your props.");
             var c = GameBinds.Conflict(grabKey.Value);
-            if (c != null) p.Note("Physgun key: " + c + ". Pick another key below.", true);
+            if (c != null) p.Note("Physgun key: " + c + ". Pick another one in Setup, Keys and buttons.", true);
             p.Keybind(grabKey);
             p.Keybind(removeKey);
             p.Keybind(undoKey);

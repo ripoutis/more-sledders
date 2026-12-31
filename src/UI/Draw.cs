@@ -21,9 +21,11 @@ namespace MoreSledders
         public static Color ControlHover = Hex(0x373737, 1f);
         public static Color Selected = Hex(0xf2ff2d, 1f);
         public static Color Text = Hex(0xffffff, 1f);
-        public static Color Soft = Hex(0xbebebe, 1f);
+        public static Color Soft = Hex(0xc8c8c8, 1f);
         public static Color Muted = Hex(0x969696, 1f);
         public static Color Faint = Hex(0x6e6e6e, 1f);
+        internal static Color Edge = Hex(0x787878, 1f);
+        internal static Color Logo = Hex(0x00dac1, 1f);
         public static Color Danger = Hex(0xff7a6b, 1f);
         public static Color Good = Hex(0x9be36b, 1f);
         public static Color Warn = Hex(0xffaa46, 1f);
@@ -67,6 +69,7 @@ namespace MoreSledders
         public static Font Font;
         public static Font BoldFont;
         public static Font DisplayFont;
+        internal static Font LogoFont;
         private static readonly Dictionary<int, GUIStyle> styles = new Dictionary<int, GUIStyle>();
         private static readonly GUIContent content = new GUIContent();
         private static Font styleFont;
@@ -74,6 +77,7 @@ namespace MoreSledders
         private static Font displayFont;
         private static GUIStyle field;
         private static GUIStyle bigField;
+        private static GUIStyle logo;
 
         public static float S(float v) { return Mathf.Round(v * Scale); }
 
@@ -307,11 +311,66 @@ namespace MoreSledders
             GUI.Label(r, text, style);
         }
 
+        internal static void Logo(Rect r, string text, float size, Color color)
+        {
+            if (!Repaint) return;
+            var font = LogoFont ? LogoFont : DisplayFont ? DisplayFont : Font;
+            var px = Mathf.RoundToInt(size * Scale);
+            if (logo == null || logo.fontSize != px || !ReferenceEquals(logo.font, font))
+                logo = new GUIStyle { font = font, fontSize = px, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Overflow };
+            logo.normal.textColor = Ink(color);
+            GUI.Label(r, text, logo);
+        }
+
+        internal static void Piece(Rect r, Texture texture, Rect uv, Color color)
+        {
+            if (!Repaint || r.width <= 0f || r.height <= 0f) return;
+            var old = GUI.color;
+            GUI.color = Tint(color);
+            GUI.DrawTextureWithTexCoords(r, texture, uv, true);
+            GUI.color = old;
+        }
+
+        internal static void Tip(Rect r, bool flip)
+        {
+            var texture = GameArt.Tip;
+            if (texture == null)
+            {
+                Round(r, Color.black, 0f);
+                return;
+            }
+            var xs = new[] { 0f, S(65), r.width - S(60), r.width };
+            var ys = new[] { 0f, S(26), r.height - S(28), r.height };
+            var us = new[] { 0f, 180f / 1024f, 844f / 1024f, 1f };
+            var vs = new[] { 1f, 1f - 72f / 1024f, 80f / 1024f, 0f };
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                {
+                    var at = new Rect(flip ? r.xMax - xs[i + 1] : r.x + xs[i], r.y + ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]);
+                    var uv = Rect.MinMaxRect(flip ? us[i + 1] : us[i], vs[j + 1], flip ? us[i] : us[i + 1], vs[j]);
+                    Piece(at, texture, uv, Color.black);
+                }
+        }
+
         public static float TitleWidth(string text, float size)
         {
             if (string.IsNullOrEmpty(text)) return 0f;
             content.text = text;
             return Style(size, true, Anchor.Left, false, true).CalcSize(content).x;
+        }
+
+        internal static float TitleHeight(string text, float size, float width)
+        {
+            content.text = text;
+            return Style(size, true, Anchor.Left, true, true).CalcHeight(content, width);
+        }
+
+        internal static void WrappedTitle(Rect r, string text, float size, Color color)
+        {
+            if (!Repaint) return;
+            var style = Style(size, true, Anchor.Left, true, true);
+            style.normal.textColor = Ink(color);
+            GUI.Label(r, text, style);
         }
 
         public static void Wrapped(Rect r, string text, float size, Color color)

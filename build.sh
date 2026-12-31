@@ -17,7 +17,7 @@ mkdir -p "$dist/MoreSledders/core" "$dist/MoreSledders/Mods" "$dist/MoreSledders
 references=(mscorlib netstandard System System.Core System.IO.Compression Newtonsoft.Json Facepunch.Steamworks.Win64
   UnityEngine UnityEngine.CoreModule UnityEngine.IMGUIModule UnityEngine.UIModule UnityEngine.UIElementsModule UnityEngine.AudioModule
   UnityEngine.PhysicsModule UnityEngine.ParticleSystemModule UnityEngine.TerrainModule UnityEngine.TerrainPhysicsModule
-  UnityEngine.TextRenderingModule UnityEngine.InputModule UnityEngine.UnityWebRequestModule Unity.InputSystem Unity.Addressables Unity.ResourceManager
+  UnityEngine.TextRenderingModule UnityEngine.InputModule UnityEngine.ImageConversionModule UnityEngine.UnityWebRequestModule Unity.InputSystem Unity.Addressables Unity.ResourceManager
   Unity.RenderPipelines.Core.Runtime Unity.RenderPipelines.Universal.Runtime)
 flags=(-nologo -nostdlib -noconfig -langversion:9 -optimize+ -target:library -nowarn:1701,1702 -pathmap:"$(winepath -w "$here" | tr -d '\r')=MoreSledders")
 
@@ -31,7 +31,10 @@ compile() {
   wine "$csc" "${flags[@]}" -out:"$(winepath -w "$out")" "${refs[@]}" "$@"
 }
 
-compile "$dist/MoreSledders/MoreSledders.dll" -debug:portable "${libs[@]}" "${sources[@]}"
+photos=()
+for photo in "$here"/skies/*.jpg; do photos+=("-resource:$(winepath -w "$photo" | tr -d '\r'),$(basename "$photo")"); done
+
+compile "$dist/MoreSledders/MoreSledders.dll" -debug:portable "${libs[@]}" "${photos[@]}" "${sources[@]}"
 cp "$here"/lib/*.dll "$dist/MoreSledders/core/"
 cp "$here"/lib/licences/*.txt "$dist/MoreSledders/licences/"
 cp "$here"/lib/doorstop/* "$dist/Doorstop/"

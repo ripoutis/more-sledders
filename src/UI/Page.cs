@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -55,9 +56,11 @@ namespace MoreSledders
         internal static bool FocusPinned;
         internal static string FocusAction;
         internal static string FocusSecond;
+        internal static string FocusLabel;
+        internal static string FocusBack;
 
-        private const float Body = 17f;
-        private const float Small = 15f;
+        private const float Body = 18f;
+        private const float Small = 16f;
         private static readonly string[] noOptions = new string[0];
 
         private string filter = "";
@@ -74,6 +77,10 @@ namespace MoreSledders
         private string invokeSection;
         private int invokeIndex = -1;
         private bool invoked;
+        private string[] only;
+        private bool skipping;
+        internal bool HideBinds;
+        internal readonly List<Pref> Shown = new List<Pref>();
 
         private static int holdId;
         private static float holdStart;
@@ -109,6 +116,10 @@ namespace MoreSledders
             invokeSection = null;
             invokeIndex = -1;
             invoked = false;
+            only = null;
+            skipping = false;
+            HideBinds = false;
+            Shown.Clear();
         }
 
         internal void Begin(string key, float w, float h, float scroll, bool single)
@@ -116,8 +127,6 @@ namespace MoreSledders
             Start(key, w, h, scroll);
             if (Event.current.type == EventType.Repaint) ClearFocus();
             Nav.BeginPage(key, h, scroll);
-            if (Event.current.type == EventType.Repaint) Nav.HidePlate = false;
-            y += Draw.S(6);
         }
 
         internal void BeginSearch(string query, float w, float h, float scroll)
@@ -136,6 +145,25 @@ namespace MoreSledders
             sectionMatches = false;
             headingShown = false;
             serial = 0;
+            only = null;
+            skipping = false;
+        }
+
+        internal void BeginPart(string key, string title, string[] sections)
+        {
+            BeginTab(key, title);
+            only = sections;
+            skipping = sections != null && Array.IndexOf(sections, "") < 0;
+        }
+
+        internal bool Shows(string section)
+        {
+            return only == null || Array.IndexOf(only, section) >= 0;
+        }
+
+        internal void Owns(Pref pref)
+        {
+            if (!skipping && !Shown.Contains(pref)) Shown.Add(pref);
         }
 
         internal void BeginInvoke(string key, float w, string label, string section, int index)
@@ -186,7 +214,7 @@ namespace MoreSledders
         private bool Show(string label, string hint = null)
         {
             if (Invoking) return true;
-            if (!Match(label, hint)) return false;
+            if (skipping || !Match(label, hint)) return false;
             if (filter.Length > 0)
             {
                 matches++;
@@ -198,20 +226,29 @@ namespace MoreSledders
         private void Heading()
         {
             headingShown = true;
-            y += started ? Draw.S(20) : Draw.S(2);
+            Head(string.IsNullOrEmpty(sectionTitle) ? tabTitle : sectionTitle, Menu.Place(tabKey, sectionTitle));
+        }
+
+        private void Head(string title, string note)
+        {
+            if (started) y += Draw.S(20);
             started = true;
+            title = title ?? "";
             var r = new Rect(x0, y, width, Draw.S(30));
-            if (Visible(r))
+            Nav.Heading(y);
+            if (Visible(r)) Draw.Title(r, title, 24, Theme.Accent);
+            y += r.height + Draw.S(6);
+            if (string.IsNullOrEmpty(note)) return;
+            var at = Mathf.Max(Column, Draw.TitleWidth(title, 24) + Draw.S(20));
+            if (Draw.Width(note, Small) <= width - at)
             {
-                var label = tabTitle ?? "";
-                Draw.Text(new Rect(r.x + Draw.S(20), r.y, r.width - Draw.S(36), r.height), label, Small, Theme.Soft, Anchor.Left, true);
-                if (!string.IsNullOrEmpty(sectionTitle))
-                {
-                    var tw = Draw.Width(label, Small, true);
-                    Draw.Text(new Rect(r.x + Draw.S(20) + tw + Draw.S(12), r.y, r.width - tw - Draw.S(48), r.height), sectionTitle, Small, Theme.Muted);
-                }
+                if (Visible(r)) Draw.Text(new Rect(r.x + at, r.y + Draw.S(2), width - at, r.height), note, Small, Theme.Muted);
+                return;
             }
-            y += r.height + Draw.S(4);
+            var nh = Draw.WrappedHeight(note, Small, width);
+            var nr = new Rect(x0, y, width, nh);
+            if (Visible(nr)) Draw.Wrapped(nr, note, Small, Theme.Muted);
+            y += nh + Draw.S(6);
         }
 
         private bool InvokeHit(string label, int index)
@@ -222,10 +259,32 @@ namespace MoreSledders
             return hit;
         }
 
+        private float Column { get { return Draw.S(262); } }
+
+        private float ControlWidth { get { return width - Column; } }
+
+        private float Tall(string label, float room)
+        {
+            return Draw.Width(label, Body) <= room ? Draw.S(42) : Mathf.Max(Draw.S(42), Draw.WrappedHeight(label, Body, room) + Draw.S(12));
+        }
+
+        private Rect Control(Rect row, float height)
+        {
+            return new Rect(row.x + Column, Mathf.Round(row.center.y - height / 2f), ControlWidth, height);
+        }
+
+        private static Color Frame(float lit) { return Color.Lerp(Theme.Edge, Theme.Accent, lit); }
+
+        private static void Box(Rect r, float lit)
+        {
+            Draw.Round(r, Color.black, 0f);
+            Draw.Outline(r, Frame(lit), Draw.S(2), 0f);
+        }
+
         private Rect Row(float height, out int focus, out float lit)
         {
             var r = new Rect(x0, y, width, height);
-            y += height + Draw.S(4);
+            y += height;
             started = true;
             focus = Nav.Register(r);
             lit = Visible(r) ? Nav.Lit(r) : 0f;
@@ -243,13 +302,16 @@ namespace MoreSledders
             FocusPinned = false;
             FocusAction = null;
             FocusSecond = null;
+            FocusLabel = null;
+            FocusBack = null;
         }
 
-        private static bool Inform(int focus, RowKind kind, string hint, bool warn)
+        private static bool Inform(int focus, RowKind kind, string label, string hint, bool warn)
         {
             if (!Nav.Focused(focus) || !Draw.Repaint) return false;
             ClearFocus();
             FocusKind = kind;
+            FocusLabel = label;
             HoverHint = hint;
             HoverWarn = warn;
             return true;
@@ -257,21 +319,30 @@ namespace MoreSledders
 
         private static Color Ink(Color normal, float lit)
         {
-            return lit <= 0f ? normal : Color.Lerp(normal, Theme.OnAccent, lit);
+            return lit <= 0f ? normal : Color.Lerp(normal, Theme.Accent, lit);
         }
 
-        private float Inset { get { return Draw.S(20); } }
-
-        private float Edge { get { return Draw.S(16); } }
-
-        private void Label(Rect r, string text, float lit, bool changed, bool pinned, float reserve, Color normal)
+        private void Label(Rect r, string text, float lit, bool pinned, float room, Color normal)
         {
-            if (changed) Draw.Circle(new Vector2(r.x + Draw.S(9), r.center.y), Draw.S(3), Ink(Theme.Accent, lit));
-            var lr = new Rect(r.x + Inset, r.y, Mathf.Max(0f, r.width - Inset - Edge - reserve - Draw.S(12)), r.height);
-            Draw.Text(lr, text, Body, Ink(normal, lit));
-            if (!pinned) return;
-            var tw = Mathf.Min(Draw.Width(text, Body), lr.width);
-            Icons.Paint("star", new Vector2(lr.x + tw + Draw.S(14), r.center.y), Draw.S(13), Ink(Theme.Muted, lit));
+            var lr = new Rect(r.x + Draw.S(2), r.y, Mathf.Max(0f, room - Draw.S(2)), r.height);
+            var tw = Draw.Width(text, Body);
+            if (tw <= lr.width) Draw.Text(lr, text, Body, Ink(normal, lit));
+            else
+            {
+                var h = Draw.WrappedHeight(text, Body, lr.width);
+                Draw.Wrapped(new Rect(lr.x, Mathf.Round(r.center.y - h / 2f), lr.width, h), text, Body, Ink(normal, lit));
+            }
+            if (pinned) Icons.Paint("star", new Vector2(lr.x + Mathf.Min(tw, lr.width - Draw.S(18)) + Draw.S(14), r.center.y), Draw.S(13), Ink(Theme.Muted, lit));
+        }
+
+        private float LabelRoom { get { return Column - Draw.S(12); } }
+
+        private void Cap(float right, float middle, string text, float lit)
+        {
+            var w = Mathf.Max(Draw.S(28), Draw.Width(text, Small) + Draw.S(14));
+            var r = new Rect(right - w, Mathf.Round(middle - Draw.S(14)), w, Draw.S(28));
+            Draw.Outline(r, Frame(lit), Draw.S(2), 0f);
+            Draw.Text(r, text, Small, Ink(Theme.Soft, lit), Anchor.Center);
         }
 
         private bool Pinnable { get { return AllowPins && !Invoking; } }
@@ -318,40 +389,23 @@ namespace MoreSledders
             sectionTitle = title;
             sectionIndex = 0;
             if (Invoking) return;
+            skipping = !Shows(title);
             if (filter.Length > 0)
             {
                 sectionMatches = Has(title);
                 headingShown = false;
                 return;
             }
-            y += started ? Draw.S(22) : Draw.S(2);
-            started = true;
-            var r = new Rect(x0, y, width, Draw.S(30));
-            var text = title ?? "";
-            if (Visible(r)) Draw.Text(new Rect(r.x + Inset, r.y, r.width - Inset - Edge, r.height), text, Small, Theme.Muted, Anchor.Left, true);
-            y += r.height + Draw.S(4);
-            if (string.IsNullOrEmpty(note)) return;
-            var tw = Draw.Width(text, Small, true);
-            var room = r.width - Inset - Edge - tw - Draw.S(16);
-            if (Draw.Width(note, Small) <= room)
-            {
-                if (Visible(r)) Draw.Text(new Rect(r.xMax - Edge - room, r.y, room, r.height), note, Small, Theme.Faint, Anchor.Right);
-                return;
-            }
-            var nw = r.width - Inset - Edge;
-            var nh = Draw.WrappedHeight(note, Small, nw);
-            var nr = new Rect(r.x + Inset, y - Draw.S(4), nw, nh);
-            if (Visible(nr)) Draw.Wrapped(nr, note, Small, Theme.Faint);
-            y += nh + Draw.S(4);
+            if (!skipping) Head(title, note);
         }
 
         public void Note(string text, bool warn = false)
         {
-            if (filter.Length > 0 || Invoking || string.IsNullOrEmpty(text)) return;
+            if (skipping || filter.Length > 0 || Invoking || string.IsNullOrEmpty(text)) return;
             serial++;
-            var w = width - Inset - Edge;
+            var w = width - Draw.S(2);
             var h = Draw.WrappedHeight(text, Small, w);
-            var r = new Rect(x0 + Inset, y + Draw.S(2), w, h);
+            var r = new Rect(x0 + Draw.S(2), y + Draw.S(4), w, h);
             if (Visible(r)) Draw.Wrapped(r, text, Small, warn ? Theme.Danger : Theme.Muted);
             y += h + Draw.S(12);
             started = true;
@@ -359,25 +413,25 @@ namespace MoreSledders
 
         internal void Paragraph(string text)
         {
-            if (filter.Length > 0 || Invoking) return;
+            if (skipping || filter.Length > 0 || Invoking) return;
             serial++;
-            var w = width - Inset - Edge;
+            var w = width - Draw.S(2);
             var h = Draw.WrappedHeight(text, Body, w);
-            var r = new Rect(x0 + Inset, y + Draw.S(2), w, h);
-            if (Visible(r)) Draw.Wrapped(r, text, Body, Theme.Text);
+            var r = new Rect(x0 + Draw.S(2), y + Draw.S(4), w, h);
+            if (Visible(r)) Draw.Wrapped(r, text, Body, Theme.Soft);
             y += h + Draw.S(12);
             started = true;
         }
 
         public void Space(float amount = 12f)
         {
-            if (filter.Length > 0 || Invoking) return;
+            if (skipping || filter.Length > 0 || Invoking) return;
             y += Draw.S(amount);
         }
 
         public Rect Custom(float height)
         {
-            if (filter.Length > 0 || Invoking) return new Rect(x0, -100000f, width, Draw.S(height));
+            if (skipping || filter.Length > 0 || Invoking) return new Rect(x0, -100000f, width, Draw.S(height));
             serial++;
             var r = new Rect(x0, y, width, Draw.S(height));
             y += r.height + Draw.S(6);
@@ -387,15 +441,21 @@ namespace MoreSledders
 
         public bool Toggle(string label, bool value, string hint = null)
         {
-            return ToggleRow(label, value, hint, null);
+            return ToggleRow(label, value, hint, null, null);
         }
 
         public void Toggle(Pref<bool> pref)
         {
-            pref.Value = ToggleRow(pref.Label, pref.Value, pref.Hint, pref);
+            Toggle(pref, null);
         }
 
-        private bool ToggleRow(string label, bool value, string hint, Pref<bool> pref)
+        internal void Toggle(Pref<bool> pref, string key)
+        {
+            Owns(pref);
+            pref.Value = ToggleRow(pref.Label, pref.Value, pref.Hint, pref, key);
+        }
+
+        private bool ToggleRow(string label, bool value, string hint, Pref<bool> pref, string key)
         {
             var index = sectionIndex++;
             if (!Show(label, hint)) return value;
@@ -403,7 +463,7 @@ namespace MoreSledders
             var id = NextId(label);
             int focus;
             float lit;
-            var r = Row(Draw.S(52), out focus, out lit);
+            var r = Row(Tall(label, LabelRoom), out focus, out lit);
             var cvar = pref != null ? pref.Cvar : null;
             var pinnable = Pinnable;
             var pinned = pinnable && Wheel.IsPinned(cvar, tabKey, label);
@@ -411,38 +471,27 @@ namespace MoreSledders
             if (Clicked(r, out hover, out pressed) || Nav.Pressed(focus)) value = !value;
             if (pref != null && (Nav.ResetPressed(focus) || RightClicked(r))) value = pref.Default;
             if (pinnable && Nav.PinPressed(focus)) Wheel.TogglePin(cvar, tabKey, label, sectionTitle, index);
-            var changed = pref != null && value != pref.Default;
-            if (Inform(focus, RowKind.Toggle, hint, false))
+            if (Inform(focus, RowKind.Toggle, label, hint, false))
             {
                 FocusResettable = pref != null;
-                FocusChanged = changed;
+                FocusChanged = pref != null && value != pref.Default;
+                if (FocusChanged) FocusBack = pref.Default ? "On" : "Off";
                 FocusPinnable = pinnable;
                 FocusPinned = pinned;
                 FocusAction = value ? "Turn off" : "Turn on";
             }
-            if (Visible(r))
-            {
-                var sw = new Rect(r.xMax - Edge - Draw.S(42), Mathf.Round(r.center.y - Draw.S(11)), Draw.S(42), Draw.S(22));
-                Label(r, label, lit, changed, pinned, sw.width, Theme.Text);
-                Switch(sw, Anim.Toward(id, value ? 1f : 0f, 18f), lit);
-            }
+            if (!Visible(r)) return value;
+            Label(r, label, lit, pinned, LabelRoom, Theme.Soft);
+            var box = Control(r, Draw.S(24));
+            box.width = box.height;
+            Box(box, lit);
+            var on = Anim.Toward(id, value ? 1f : 0f, 24f);
+            if (on > 0f) Draw.Check(box, Theme.Fade(Ink(Theme.Soft, lit), on));
+            if (Keycap(key)) Cap(r.xMax, r.center.y, key, lit);
             return value;
         }
 
-        private void Switch(Rect r, float t, float lit)
-        {
-            var track = Color.Lerp(Theme.Light, Theme.Accent, t);
-            var knob = Color.Lerp(Theme.Muted, Theme.OnAccent, t);
-            if (lit > 0f)
-            {
-                track = Color.Lerp(track, Color.Lerp(Theme.Fade(Theme.OnAccent, 0.22f), Theme.OnAccent, t), lit);
-                knob = Color.Lerp(knob, Color.Lerp(Theme.OnAccent, Theme.Accent, t), lit);
-            }
-            Draw.Round(r, track, r.height / 2f);
-            var k = r.height - Draw.S(6);
-            var kx = Mathf.Lerp(r.x + Draw.S(3), r.xMax - Draw.S(3) - k, t);
-            Draw.Circle(new Vector2(kx + k / 2f, r.center.y), k / 2f, knob);
-        }
+        private static bool Keycap(string text) { return !string.IsNullOrEmpty(text) && Keys.IsKeyName(text); }
 
         public float Slider(string label, float value, float min, float max, string format = "0.00", float reset = float.NaN, string hint = null, string suffix = "")
         {
@@ -451,6 +500,7 @@ namespace MoreSledders
 
         public void Slider(Pref<float> pref, string suffix = "")
         {
+            Owns(pref);
             var game = !float.IsNaN(pref.LowestSet);
             pref.Value = SliderRow(pref.Label, pref.Value, game ? pref.LowestSet : pref.Min, pref.Max, pref.Format ?? "0.00", pref.Default, pref.Hint, suffix, game ? pref.Min : float.NaN);
         }
@@ -463,11 +513,11 @@ namespace MoreSledders
             NextId(label);
             int focus;
             float lit;
-            var r = Row(Draw.S(52), out focus, out lit);
-            var valueW = Draw.S(84);
-            var barW = Mathf.Min(Draw.S(200), r.width * 0.34f);
-            var bar = new Rect(r.xMax - Edge - valueW - Draw.S(12) - barW, Mathf.Round(r.center.y - Draw.S(8)), barW, Draw.S(16));
-            var grab = new Rect(bar.x - Draw.S(8), r.y, bar.width + Draw.S(16), r.height);
+            var r = Row(Tall(label, LabelRoom), out focus, out lit);
+            var box = Control(r, Draw.S(36));
+            var grip = Draw.S(10);
+            var bar = new Rect(box.x + Draw.S(2) + grip / 2f, box.y, box.width - Draw.S(4) - grip, box.height);
+            var grab = new Rect(box.x - Draw.S(8), r.y, box.width + Draw.S(8), r.height);
 
             var control = GUIUtility.GetControlID(FocusType.Passive);
             var e = Event.current;
@@ -502,25 +552,28 @@ namespace MoreSledders
             var dir = Nav.Horizontal(focus);
             if (dir != 0) value = Moved(value, dir * Nav.Steps, min, max, format, unset);
             var changed = resettable && Mathf.Abs(value - reset) > 0.0001f;
-            if (Inform(focus, RowKind.Slider, hint, false))
+            if (Inform(focus, RowKind.Slider, label, hint, false))
             {
                 FocusResettable = resettable;
                 FocusChanged = changed;
+                if (changed) FocusBack = Amount(reset, unset, format, suffix);
             }
             if (Visible(r))
             {
-                Label(r, label, lit, changed, false, valueW + barW + Draw.S(12), Theme.Text);
+                Label(r, label, lit, false, LabelRoom, Theme.Soft);
+                Box(box, lit);
                 var t = Mathf.InverseLerp(min, max, value);
-                Draw.Round(bar, Color.Lerp(Theme.Light, Theme.Fade(Theme.OnAccent, 0.22f), lit), Draw.S(8));
-                if (t > 0f) Draw.Round(new Rect(bar.x, bar.y, Mathf.Max(bar.height, bar.width * t), bar.height), Ink(Theme.Accent, lit), Draw.S(8));
                 if (resettable && reset != unset && reset >= min && reset <= max)
-                {
-                    var at = Mathf.Clamp(bar.x + bar.width * Mathf.InverseLerp(min, max, reset), bar.x + Draw.S(3), bar.xMax - Draw.S(3));
-                    Draw.Round(new Rect(Mathf.Round(at - Draw.S(1)), bar.yMax + Draw.S(3), Draw.S(2), Draw.S(6)), Ink(Theme.Soft, lit), 0f);
-                }
-                Draw.Text(new Rect(bar.xMax + Draw.S(8), r.y, valueW + Draw.S(4), r.height), value == unset ? "Game" : value.ToString(format, CultureInfo.InvariantCulture) + suffix, Body, Ink(Theme.Text, lit), Anchor.Right);
+                    Draw.Round(new Rect(Mathf.Round(bar.x + bar.width * Mathf.InverseLerp(min, max, reset) - Draw.S(1)), box.yMax - Draw.S(10), Draw.S(2), Draw.S(8)), Theme.Edge, 0f);
+                Draw.Round(new Rect(Mathf.Round(bar.x + bar.width * t - grip / 2f), box.y + Draw.S(2), grip, box.height - Draw.S(4)), Ink(Theme.Soft, lit), 0f);
+                Draw.Text(new Rect(box.x + Draw.S(12), box.y, box.width - Draw.S(24), box.height), Amount(value, unset, format, suffix), Body, Theme.Soft, t > 0.6f ? Anchor.Left : Anchor.Right);
             }
             return value;
+        }
+
+        private static string Amount(float value, float unset, string format, string suffix)
+        {
+            return value == unset ? "Game" : value.ToString(format, CultureInfo.InvariantCulture) + suffix;
         }
 
         private static float Moved(float value, int steps, float min, float max, string format, float unset)
@@ -577,26 +630,41 @@ namespace MoreSledders
             NextId(label);
             int focus;
             float lit;
-            var r = Row(Draw.S(52), out focus, out lit);
+            var key = Keycap(value);
+            var none = string.IsNullOrEmpty(value) || value == "no key" || value == "Not set";
+            var lw = Draw.Width(label, Body);
+            var at = Mathf.Max(Column, lw + Draw.S(34));
+            var fits = none || key || Draw.Width(value, Small) <= width - at;
+            var r = Row(Draw.S(42), out focus, out lit);
             pinnable = pinnable && Pinnable;
             var pinned = pinnable && Wheel.IsPinned(null, tabKey, label);
             bool hover, pressed;
             var clicked = Clicked(r, out hover, out pressed) || Nav.Pressed(focus);
             if (pinnable && Nav.PinPressed(focus)) Wheel.TogglePin(null, tabKey, label, sectionTitle, index);
-            if (Inform(focus, RowKind.Button, null, false))
+            if (Inform(focus, RowKind.Button, label, fits ? null : value, false))
             {
                 FocusPinnable = pinnable;
                 FocusPinned = pinned;
                 FocusAction = "Select";
             }
-            if (Visible(r))
-            {
-                var normal = kind == ButtonKind.Primary ? Theme.Accent : kind == ButtonKind.Danger ? Theme.Danger : kind == ButtonKind.Quiet ? Theme.Muted : Theme.Text;
-                var vw = string.IsNullOrEmpty(value) ? 0f : Mathf.Min(Draw.Width(value, Small), r.width * 0.45f);
-                Label(r, label, lit, false, pinned, vw, normal);
-                if (vw > 0f) Draw.Text(new Rect(r.xMax - Edge - vw, r.y, vw, r.height), value, Small, Ink(Theme.Muted, lit), Anchor.Right);
-            }
+            if (!Visible(r)) return clicked;
+            Outlined(r, lit);
+            var normal = kind == ButtonKind.Primary ? Theme.Text : kind == ButtonKind.Danger ? Theme.Danger : kind == ButtonKind.Quiet ? Theme.Muted : Theme.Soft;
+            Label(Shifted(r, lit), label, lit, pinned, r.width, normal);
+            if (key) Cap(r.xMax - Draw.S(10) * lit, r.center.y, value, lit);
+            else if (!none && fits) Draw.Text(new Rect(r.x + at, r.y, r.width - at, r.height), value, Small, Theme.Muted);
             return clicked;
+        }
+
+        private static void Outlined(Rect r, float lit)
+        {
+            if (lit > 0f) Draw.Outline(r, Theme.Fade(Theme.Accent, lit), Draw.S(2), 0f);
+        }
+
+        private static Rect Shifted(Rect r, float lit)
+        {
+            r.x += Draw.S(10) * lit;
+            return r;
         }
 
         public int Buttons(params string[] labels)
@@ -608,6 +676,7 @@ namespace MoreSledders
         {
             var first = sectionIndex;
             sectionIndex += labels.Length;
+            if (skipping) return -1;
             if (Invoking)
             {
                 for (int i = 0; i < labels.Length; i++)
@@ -623,13 +692,15 @@ namespace MoreSledders
                 matches += count;
                 if (!headingShown) Heading();
             }
-            var gap = Draw.S(6);
-            var most = Mathf.Max(1, Mathf.FloorToInt((width + gap) / (Draw.S(120) + gap)));
+            var small = hints == null && columns > 2;
+            var gap = Draw.S(small ? 10 : 24);
+            var most = small ? 5 : 2;
             var cols = Mathf.Clamp(Mathf.Min(columns, count), 1, most);
             var rows = (count + cols - 1) / cols;
             cols = (count + rows - 1) / rows;
             var cw = (width - gap * (cols - 1)) / cols;
-            var h = Draw.S(hints == null ? 48 : 62);
+            var h = Draw.S(small ? 38 : 42);
+            var down = small ? Draw.S(8) : 0f;
             var clicked = -1;
             var n = 0;
             started = true;
@@ -640,10 +711,10 @@ namespace MoreSledders
                 var col = n % cols;
                 var row = n / cols;
                 n++;
-                var r = new Rect(x0 + col * (cw + gap), y + row * (h + gap), cw, h);
-                if (Cell(r, labels[i], hint, first + i)) clicked = i;
+                var r = new Rect(x0 + col * (cw + gap), y + row * (h + down), cw, h);
+                if (Cell(r, labels[i], hint, first + i, small)) clicked = i;
             }
-            y += rows * (h + gap) + Draw.S(4);
+            y += rows * (h + down);
             return clicked;
         }
 
@@ -652,33 +723,38 @@ namespace MoreSledders
             return hints != null && i < hints.Length ? hints[i] : null;
         }
 
-        private bool Cell(Rect r, string label, string hint, int index)
+        private bool Cell(Rect r, string label, string hint, int index, bool small)
         {
             NextId(label);
             var focus = Nav.Register(r);
             var lit = Visible(r) ? Nav.Lit(r) : 0f;
             var pinnable = Pinnable;
             var pinned = pinnable && Wheel.IsPinned(null, tabKey, label);
+            var key = Keycap(hint);
+            var none = string.IsNullOrEmpty(hint) || hint == "no key" || hint == "Not set";
+            var room = r.width - Draw.Width(label, Body) - Draw.S(34);
+            var fits = none || key || Draw.Width(hint, Small) <= room;
             bool hover, pressed;
             var clicked = Clicked(r, out hover, out pressed) || Nav.Pressed(focus);
             if (pinnable && Nav.PinPressed(focus)) Wheel.TogglePin(null, tabKey, label, sectionTitle, index);
-            if (Inform(focus, RowKind.Button, null, false))
+            if (Inform(focus, RowKind.Button, label, fits ? null : hint, false))
             {
                 FocusPinnable = pinnable;
                 FocusPinned = pinned;
                 FocusAction = "Select";
             }
             if (!Visible(r)) return clicked;
-            Draw.Round(r, Theme.Fade(pressed && hover ? Theme.ControlHover : Theme.Control, 1f - lit), Draw.S(4));
-            var ink = Ink(Theme.Text, lit);
-            var inner = new Rect(r.x + Draw.S(8), r.y, r.width - Draw.S(16), r.height);
-            if (string.IsNullOrEmpty(hint)) Draw.Text(inner, label, 16, ink, Anchor.Center);
-            else
+            if (small)
             {
-                Draw.Text(new Rect(inner.x, r.y + Draw.S(8), inner.width, Draw.S(24)), label, 16, ink, Anchor.Center);
-                Draw.Text(new Rect(inner.x, r.y + Draw.S(32), inner.width, Draw.S(22)), hint, Small, Ink(Theme.Muted, lit), Anchor.Center);
+                Draw.Outline(r, Frame(lit), Draw.S(2), 0f);
+                Draw.Text(r, label, Body, Ink(Theme.Soft, lit), Anchor.Center);
+                if (pinned) Icons.Paint("star", new Vector2(r.xMax - Draw.S(12), r.y + Draw.S(12)), Draw.S(11), Ink(Theme.Muted, lit));
+                return clicked;
             }
-            if (pinned) Icons.Paint("star", new Vector2(r.xMax - Draw.S(12), r.y + Draw.S(12)), Draw.S(11), Ink(Theme.Muted, lit));
+            Outlined(r, lit);
+            Label(Shifted(r, lit), label, lit, pinned, r.width - Draw.S(12), Theme.Soft);
+            if (key) Cap(r.xMax - Draw.S(10), r.center.y, hint, lit);
+            else if (!none && fits) Draw.Text(new Rect(r.xMax - Draw.S(10) - room, r.y, room, r.height), hint, Small, Theme.Muted, Anchor.Right);
             return clicked;
         }
 
@@ -688,18 +764,18 @@ namespace MoreSledders
             if (!Show(title, subtitle)) return -1;
             if (Invoking) return actions.Length > 0 && InvokeHit(title, index) ? 0 : -1;
             NextId(title);
-            var h = Draw.S(string.IsNullOrEmpty(subtitle) ? 52 : 64);
+            var h = Draw.S(string.IsNullOrEmpty(subtitle) ? 42 : 62);
             int focus;
             float lit;
             var r = Row(h, out focus, out lit);
             var clicked = -1;
             var gap = Draw.S(6);
-            var x = r.xMax - Draw.S(12);
+            var x = r.xMax - Draw.S(8);
             var visible = Visible(r);
             for (int i = actions.Length - 1; i >= 0; i--)
             {
                 var label = actions[i];
-                var w = Mathf.Max(Draw.S(56), Draw.Width(label, Small, true) + Draw.S(24));
+                var w = Mathf.Max(Draw.S(56), Draw.Width(label, Small) + Draw.S(20));
                 x -= w;
                 var br = new Rect(x, Mathf.Round(r.center.y - Draw.S(15)), w, Draw.S(30));
                 bool ch, cp;
@@ -714,7 +790,7 @@ namespace MoreSledders
             var pinnable = Pinnable && actions.Length > 0;
             var pinned = pinnable && Wheel.IsPinned(null, tabKey, title);
             if (pinnable && Nav.PinPressed(focus)) Wheel.TogglePin(null, tabKey, title, sectionTitle, index);
-            if (Inform(focus, RowKind.Item, null, false))
+            if (Inform(focus, RowKind.Item, title, null, false))
             {
                 FocusAction = actions.Length > 0 ? actions[0] : null;
                 FocusSecond = actions.Length > 1 ? actions[1] : null;
@@ -723,14 +799,15 @@ namespace MoreSledders
             }
             if (visible)
             {
-                var reserve = r.xMax - x - Edge;
-                if (string.IsNullOrEmpty(subtitle)) Label(r, title, lit, false, pinned, reserve, Theme.Text);
+                Outlined(r, lit);
+                var tr = Shifted(r, lit);
+                var tw = Mathf.Max(0f, x - r.x - Draw.S(18));
+                if (string.IsNullOrEmpty(subtitle)) Label(tr, title, lit, pinned, tw, Theme.Soft);
                 else
                 {
-                    var tw = Mathf.Max(0f, r.width - Inset - reserve - Draw.S(28));
-                    Draw.Text(new Rect(r.x + Inset, r.y + Draw.S(9), tw, Draw.S(24)), title, Body, Ink(Theme.Text, lit));
-                    Draw.Text(new Rect(r.x + Inset, r.y + Draw.S(34), tw, Draw.S(22)), subtitle, Small, Ink(Theme.Muted, lit));
-                    if (pinned) Icons.Paint("star", new Vector2(r.x + Inset + Mathf.Min(Draw.Width(title, Body), tw) + Draw.S(14), r.y + Draw.S(21)), Draw.S(13), Ink(Theme.Muted, lit));
+                    Draw.Text(new Rect(tr.x + Draw.S(2), r.y + Draw.S(8), tw, Draw.S(24)), title, Body, Ink(Theme.Soft, lit));
+                    Draw.Text(new Rect(tr.x + Draw.S(2), r.y + Draw.S(32), tw, Draw.S(22)), subtitle, Small, Theme.Muted);
+                    if (pinned) Icons.Paint("star", new Vector2(tr.x + Mathf.Min(Draw.Width(title, Body), tw) + Draw.S(14), r.y + Draw.S(20)), Draw.S(13), Ink(Theme.Muted, lit));
                 }
             }
             return clicked;
@@ -738,7 +815,7 @@ namespace MoreSledders
 
         internal int Tiles(int columns, int count, Func<int, string> name, Func<int, Texture> photo, Func<int, bool> busy)
         {
-            if (Invoking || filter.Length > 0) return -1;
+            if (skipping || Invoking || filter.Length > 0) return -1;
             var gap = Draw.S(6);
             var cw = (width - gap * (columns - 1)) / columns;
             var h = Draw.S(148);
@@ -751,16 +828,17 @@ namespace MoreSledders
                 var focus = Nav.Register(r);
                 bool hover, pressed;
                 if (Clicked(r, out hover, out pressed) || Nav.Pressed(focus)) clicked = i;
-                if (Inform(focus, RowKind.Button, null, false)) FocusAction = "Spawn";
+                if (Inform(focus, RowKind.Button, name(i), null, false)) FocusAction = "Spawn";
                 if (!Visible(r)) continue;
                 var lit = Nav.Lit(r);
-                Draw.Round(r, Theme.Fade(pressed && hover ? Theme.ControlHover : Theme.Control, 1f - lit), 0f);
+                Draw.Round(r, pressed && hover ? Theme.Light : Theme.Tile, 0f);
+                Outlined(r, lit);
                 var picture = photo(i);
                 var side = Draw.S(92);
                 var frame = new Rect(Mathf.Round(r.center.x - side / 2f), r.y + Draw.S(6), side, side);
                 if (picture != null) Draw.Picture(frame, picture, busy(i) ? 0.35f : 1f);
                 if (busy(i)) Draw.Text(frame, "Loading", Small, Ink(Theme.Text, lit), Anchor.Center);
-                Draw.WrappedCenter(new Rect(r.x + Draw.S(6), frame.yMax + Draw.S(4), r.width - Draw.S(12), Draw.S(42)), name(i), Small, Ink(Theme.Text, lit));
+                Draw.WrappedCenter(new Rect(r.x + Draw.S(6), frame.yMax + Draw.S(4), r.width - Draw.S(12), Draw.S(42)), name(i), Small, Ink(Theme.Soft, lit));
             }
             y += (count + columns - 1) / columns * (h + gap) + Draw.S(4);
             return clicked;
@@ -768,15 +846,8 @@ namespace MoreSledders
 
         private void Chip(Rect r, string text, bool hover, float lit)
         {
-            var fill = hover ? Theme.ControlHover : Theme.Control;
-            var ink = Theme.Text;
-            if (lit > 0f)
-            {
-                fill = Color.Lerp(fill, Theme.OnAccent, lit);
-                ink = Color.Lerp(ink, Theme.Accent, lit);
-            }
-            Draw.Round(r, fill, Draw.S(4));
-            Draw.Text(r, text, Small, ink, Anchor.Center, true);
+            Draw.Outline(r, Frame(lit), Draw.S(2), 0f);
+            Draw.Text(r, text, Small, hover ? Theme.Text : Ink(Theme.Soft, lit), Anchor.Center);
         }
 
         public string TextField(string label, string value, string placeholder = "")
@@ -786,6 +857,7 @@ namespace MoreSledders
 
         public void Text(Pref<string> pref, string placeholder = "")
         {
+            Owns(pref);
             pref.Value = TextRow(pref.Label, pref.Value, placeholder, pref);
         }
 
@@ -798,25 +870,24 @@ namespace MoreSledders
             NextId(label);
             int focus;
             float lit;
-            var r = Row(Draw.S(52), out focus, out lit);
-            var fieldW = Mathf.Min(Draw.S(260), r.width * 0.55f);
-            var fr = new Rect(r.xMax - Edge - fieldW, Mathf.Round(r.center.y - Draw.S(17)), fieldW, Draw.S(34));
+            var r = Row(Tall(label, LabelRoom), out focus, out lit);
+            var fr = Control(r, Draw.S(36));
             var name = pageKey + "|" + tabKey + "|" + label;
             var focused = GUI.GetNameOfFocusedControl() == name;
             var type = Nav.Pressed(focus);
             if (pref != null && !focused && (Nav.ResetPressed(focus) || RightClicked(r))) value = pref.Default;
             var changed = pref != null && value != pref.Default;
-            if (Inform(focus, RowKind.Text, hint, false))
+            if (Inform(focus, RowKind.Text, label, hint, false))
             {
                 FocusResettable = pref != null;
                 FocusChanged = changed;
+                if (changed) FocusBack = pref.Default.Length == 0 ? "empty" : pref.Default;
                 FocusAction = "Type";
             }
             if (Visible(r))
             {
-                Label(r, label, lit, changed, false, fieldW, Theme.Text);
-                Draw.Round(fr, Color.Lerp(focused ? Theme.FieldHover : Theme.Field, Theme.OnAccent, lit), Draw.S(4));
-                if (focused) Draw.Round(new Rect(fr.x, fr.yMax - Draw.S(2), fr.width, Draw.S(2)), Theme.Accent, 0f);
+                Label(r, label, lit, false, LabelRoom, Theme.Soft);
+                Box(fr, focused ? 1f : lit);
             }
             GUI.SetNextControlName(name);
             var next = GUI.TextField(fr, value ?? "", 64, Draw.Field(Body));
@@ -826,29 +897,61 @@ namespace MoreSledders
             return next;
         }
 
-        private void Cap(Rect cap, string text, bool active, float lit)
-        {
-            var fill = active ? Theme.Accent : Theme.Field;
-            var ink = active ? Theme.OnAccent : Theme.Text;
-            if (lit > 0f)
-            {
-                fill = Color.Lerp(fill, Theme.OnAccent, lit);
-                ink = Color.Lerp(ink, Theme.Accent, lit);
-            }
-            Draw.Round(cap, fill, Draw.S(4));
-            if (text != null) Draw.Text(cap, text, 16, ink, Anchor.Center, true);
-        }
-
         public void Keybind(Pref<Key> pref)
         {
             sectionIndex++;
-            var conflict = GameBinds.Conflict(pref);
-            if (!Show(pref.Label, pref.Hint)) return;
-            if (Invoking) return;
+            if (Invoking || HideBinds || !Show(pref.Label, pref.Hint)) return;
+            var row = new Rect(x0, y, width, Tall(pref.Label, LabelRoom));
+            y += row.height;
+            started = true;
+            var cell = Control(row, Draw.S(36));
+            var lit = KeyCell(cell, pref);
+            if (Visible(row)) Label(row, pref.Label, lit, false, LabelRoom, Theme.Soft);
+        }
+
+        public void PadBind(Pref<PadButton> pref)
+        {
+            sectionIndex++;
+            if (Invoking || HideBinds || !Show(pref.Label, pref.Hint)) return;
+            var row = new Rect(x0, y, width, Tall(pref.Label, LabelRoom));
+            y += row.height;
+            started = true;
+            var cell = Control(row, Draw.S(36));
+            var lit = PadCell(cell, pref);
+            if (Visible(row)) Label(row, pref.Label, lit, false, LabelRoom, Theme.Soft);
+        }
+
+        internal void BindHeader()
+        {
+            var r = new Rect(x0, y, width, Draw.S(30));
+            y += r.height;
+            if (!Visible(r)) return;
+            var half = ControlWidth / 2f;
+            Draw.Text(new Rect(r.x + Column + Draw.S(12), r.y, half, r.height), "Keyboard", Small, Theme.Muted);
+            Draw.Text(new Rect(r.x + Column + half + Draw.S(12), r.y, half, r.height), "Controller", Small, Theme.Muted);
+        }
+
+        internal void Binds(Pref<Key> key, Pref<PadButton> pad)
+        {
+            var label = key != null ? key.Label : pad.Label;
+            var row = new Rect(x0, y, width, Tall(label, LabelRoom));
+            y += row.height;
+            started = true;
+            var cell = Control(row, Draw.S(36));
+            cell.width = Mathf.Floor(cell.width / 2f);
+            var lit = 0f;
+            if (key != null) lit = KeyCell(cell, key);
+            cell.x += cell.width;
+            if (pad != null) lit = Mathf.Max(lit, PadCell(cell, pad));
+            if (Visible(row)) Label(row, label, lit, false, LabelRoom, Theme.Soft);
+        }
+
+        private float KeyCell(Rect r, Pref<Key> pref)
+        {
             NextId(pref.Label);
-            int focus;
-            float lit;
-            var r = Row(Draw.S(52), out focus, out lit);
+            var focus = Nav.Register(r);
+            var lit = Visible(r) ? Nav.Lit(r) : 0f;
+            var conflict = GameBinds.Conflict(pref);
             var listening = capturing == pref;
             bool hover, pressed;
             var go = Clicked(r, out hover, out pressed) || Nav.Pressed(focus);
@@ -864,30 +967,24 @@ namespace MoreSledders
                 if (Nav.PinPressed(focus)) pref.Value = Key.None;
                 if (Nav.ResetPressed(focus) || RightClicked(r)) pref.Reset();
             }
-            if (Inform(focus, RowKind.Keybind, conflict ?? pref.Hint, conflict != null))
+            if (Inform(focus, RowKind.Keybind, pref.Label, conflict ?? pref.Hint, conflict != null))
             {
                 FocusResettable = true;
                 FocusChanged = !pref.IsDefault;
+                if (FocusChanged) FocusBack = pref.Default == Key.None ? "none" : Keys.Name(pref.Default);
                 FocusAction = "Change";
             }
-            if (!Visible(r)) return;
-            var text = listening ? "Press a key" : pref.Value == Key.None ? "None" : Keys.Name(pref.Value);
-            var cw = Mathf.Max(Draw.S(52), Draw.Width(text, 16, true) + Draw.S(24));
-            var cap = new Rect(r.xMax - Edge - cw, Mathf.Round(r.center.y - Draw.S(15)), cw, Draw.S(30));
-            Label(r, pref.Label, lit, !pref.IsDefault, false, cw, conflict != null ? Theme.Warn : Theme.Text);
-            Cap(cap, text, listening, lit);
+            var none = pref.Value == Key.None;
+            CellFace(r, lit, listening ? "Press a key" : none ? "none" : Keys.Name(pref.Value), PadButton.None, listening, none, conflict != null);
+            return lit;
         }
 
-        public void PadBind(Pref<PadButton> pref)
+        private float PadCell(Rect r, Pref<PadButton> pref)
         {
-            sectionIndex++;
-            var conflict = GameBinds.Conflict(pref);
-            if (!Show(pref.Label, pref.Hint)) return;
-            if (Invoking) return;
             NextId(pref.Label);
-            int focus;
-            float lit;
-            var r = Row(Draw.S(52), out focus, out lit);
+            var focus = Nav.Register(r);
+            var lit = Visible(r) ? Nav.Lit(r) : 0f;
+            var conflict = GameBinds.Conflict(pref);
             var listening = padCapturing == pref;
             bool hover, pressed;
             var go = Clicked(r, out hover, out pressed) || Nav.Pressed(focus);
@@ -902,24 +999,27 @@ namespace MoreSledders
                 if (Nav.PinPressed(focus)) pref.Value = PadButton.None;
                 if (Nav.ResetPressed(focus) || RightClicked(r)) pref.Reset();
             }
-            if (Inform(focus, RowKind.PadBind, conflict ?? pref.Hint, conflict != null))
+            if (Inform(focus, RowKind.PadBind, pref.Label, conflict ?? pref.Hint, conflict != null))
             {
                 FocusResettable = true;
                 FocusChanged = !pref.IsDefault;
+                if (FocusChanged) FocusBack = pref.Default == PadButton.None ? "none" : Pad.Name(pref.Default);
                 FocusAction = "Change";
             }
+            var none = pref.Value == PadButton.None;
+            CellFace(r, lit, listening ? "Press a button" : none ? "none" : Pad.Name(pref.Value), listening ? PadButton.None : pref.Value, listening, none, conflict != null);
+            return lit;
+        }
+
+        private void CellFace(Rect r, float lit, string text, PadButton button, bool listening, bool none, bool clash)
+        {
             if (!Visible(r)) return;
-            var face = !listening && (pref.Value == PadButton.Cross || pref.Value == PadButton.Circle || pref.Value == PadButton.Square || pref.Value == PadButton.Triangle);
-            var text = listening ? "Press a button" : pref.Value == PadButton.None ? "None" : Pad.Name(pref.Value);
-            var cw = face ? Draw.S(52) : Mathf.Max(Draw.S(52), Draw.Width(text, 16, true) + Draw.S(24));
-            var cap = new Rect(r.xMax - Edge - cw, Mathf.Round(r.center.y - Draw.S(15)), cw, Draw.S(30));
-            Label(r, pref.Label, lit, !pref.IsDefault, false, cw, conflict != null ? Theme.Warn : Theme.Text);
-            Cap(cap, face ? null : text, listening, lit);
-            if (face)
-            {
-                var gs = Draw.S(20);
-                Icons.Glyph(pref.Value, new Rect(cap.center.x - gs / 2f, cap.center.y - gs / 2f, gs, gs), Color.Lerp(Theme.Text, Theme.Accent, lit));
-            }
+            Outlined(r, listening ? 1f : lit);
+            var ink = listening ? Theme.Accent : clash ? Theme.Warn : none ? Theme.Faint : Ink(Theme.Soft, lit);
+            var at = new Rect(r.x + Draw.S(12), r.y, r.width - Draw.S(16), r.height);
+            if (button == PadButton.Cross || button == PadButton.Circle || button == PadButton.Square || button == PadButton.Triangle)
+                Icons.Glyph(button, new Rect(at.x, r.center.y - Draw.S(11), Draw.S(22), Draw.S(22)), ink);
+            else Draw.Text(at, text, Body, ink);
         }
 
         public string Choice(string label, string value, string[] options, string hint = null)
@@ -929,6 +1029,7 @@ namespace MoreSledders
 
         public void Choice(Pref<string> pref)
         {
+            Owns(pref);
             pref.Value = ChoiceRow(pref.Label, pref.Value, pref.Options ?? noOptions, pref.Hint, pref);
         }
 
@@ -940,14 +1041,11 @@ namespace MoreSledders
             NextId(label);
             int focus;
             float lit;
-            var r = Row(Draw.S(52), out focus, out lit);
-            var widest = Draw.S(60);
-            foreach (var o in options) widest = Mathf.Max(widest, Draw.Width(o, Body));
-            var boxW = Mathf.Min(r.width * 0.5f, widest + Draw.S(64));
-            var box = new Rect(r.xMax - Edge - boxW, r.y, boxW, r.height);
+            var r = Row(Tall(label, LabelRoom), out focus, out lit);
+            var box = Control(r, Draw.S(36));
             var step = 0;
             bool hover, pressed;
-            if (Clicked(r, out hover, out pressed)) step = Event.current.mousePosition.x < box.x + Draw.S(36) ? -1 : 1;
+            if (Clicked(r, out hover, out pressed)) step = Event.current.mousePosition.x < box.x + Draw.S(40) ? -1 : 1;
             if (Nav.Pressed(focus)) step = 1;
             var dir = Nav.Horizontal(focus);
             if (dir != 0) step = dir;
@@ -958,19 +1056,20 @@ namespace MoreSledders
             }
             if (pref != null && (Nav.ResetPressed(focus) || RightClicked(r))) value = pref.Default;
             var changed = pref != null && value != pref.Default;
-            if (Inform(focus, RowKind.Choice, hint, false))
+            if (Inform(focus, RowKind.Choice, label, hint, false))
             {
                 FocusResettable = pref != null;
                 FocusChanged = changed;
+                if (changed) FocusBack = pref.Default;
                 FocusAction = "Next";
             }
             if (Visible(r))
             {
-                Label(r, label, lit, changed, false, boxW, Theme.Text);
-                var arrows = Ink(Theme.Muted, lit);
-                Draw.Chevron(new Vector2(box.x + Draw.S(10), r.center.y), Draw.S(14), -1, arrows);
-                Draw.Chevron(new Vector2(box.xMax - Draw.S(4), r.center.y), Draw.S(14), 1, arrows);
-                Draw.Text(new Rect(box.x + Draw.S(22), r.y, box.width - Draw.S(40), r.height), value, Body, Ink(Theme.Text, lit), Anchor.Center);
+                Label(r, label, lit, false, LabelRoom, Theme.Soft);
+                var arrows = Ink(Theme.Soft, lit);
+                Icons.Paint("left", new Vector2(box.x + Draw.S(8), r.center.y), Draw.S(22), arrows);
+                Icons.Paint("right", new Vector2(box.xMax - Draw.S(8), r.center.y), Draw.S(22), arrows);
+                Draw.Text(new Rect(box.x + Draw.S(24), r.y, box.width - Draw.S(48), r.height), value, Body, Ink(Theme.Soft, lit), Anchor.Center);
             }
             return value;
         }
@@ -979,15 +1078,16 @@ namespace MoreSledders
         {
             if (!Show(label, value) || Invoking) return;
             NextId(label);
-            var r = new Rect(x0, y, width, Draw.S(40));
-            y += r.height + Draw.S(2);
+            value = value ?? "";
+            var h = Mathf.Max(Draw.S(34), Draw.WrappedHeight(value, Body, ControlWidth) + Draw.S(8));
+            h = Mathf.Max(h, Tall(label, LabelRoom) - Draw.S(8));
+            var r = new Rect(x0, y, width, h);
+            y += h;
             started = true;
             if (!Visible(r)) return;
-            var lit = Nav.Lit(r);
-            var lw = Mathf.Min(Draw.Width(label, 16), r.width * 0.6f - Inset);
-            var vx = r.x + Inset + lw + Draw.S(16);
-            Draw.Text(new Rect(r.x + Inset, r.y, lw + Draw.S(2), r.height), label, 16, Ink(Theme.Muted, lit));
-            Draw.Text(new Rect(vx, r.y, Mathf.Max(0f, r.xMax - Edge - vx), r.height), value, 16, Ink(warn ? Theme.Warn : Theme.Text, lit), Anchor.Right);
+            Label(r, label, 0f, false, LabelRoom, Theme.Muted);
+            var vh = Draw.WrappedHeight(value, Body, ControlWidth);
+            Draw.Wrapped(new Rect(r.x + Column, Mathf.Round(r.center.y - vh / 2f), ControlWidth, vh), value, Body, warn ? Theme.Warn : Theme.Soft);
         }
 
         public void Pref(Pref pref)
@@ -1011,17 +1111,16 @@ namespace MoreSledders
             NextId(label);
             int focus;
             float lit;
-            var r = Row(Draw.S(52), out focus, out lit);
+            var r = Row(Draw.S(42), out focus, out lit);
             bool hover, pressed;
             var go = Clicked(r, out hover, out pressed) || Nav.Pressed(focus);
-            if (Inform(focus, RowKind.Link, hint, false)) FocusAction = "Open";
+            if (Inform(focus, RowKind.Link, label, hint, false)) FocusAction = "Open";
             if (Visible(r))
             {
-                var arrow = Draw.S(18);
-                var vw = string.IsNullOrEmpty(value) ? 0f : Mathf.Min(Draw.Width(value, Small), r.width * 0.45f);
-                Label(r, label, lit, false, false, vw + arrow, Theme.Text);
-                if (vw > 0f) Draw.Text(new Rect(r.xMax - Edge - arrow - vw, r.y, vw, r.height), value, Small, Ink(Theme.Muted, lit), Anchor.Right);
-                Draw.Chevron(new Vector2(r.xMax - Edge - Draw.S(4), r.center.y), Draw.S(14), 1, Ink(Theme.Text, lit));
+                Outlined(r, lit);
+                Label(Shifted(r, lit), label, lit, false, r.width - Draw.S(30), Theme.Soft);
+                if (!string.IsNullOrEmpty(value)) Draw.Text(new Rect(r.x + Column, r.y, ControlWidth - Draw.S(30), r.height), value, Small, Theme.Muted);
+                Icons.Paint("right", new Vector2(r.xMax - Draw.S(14), r.center.y), Draw.S(22), Ink(Theme.Soft, lit));
             }
             return go;
         }
@@ -1034,7 +1133,7 @@ namespace MoreSledders
             var id = NextId(label);
             int focus;
             float lit;
-            var r = Row(Draw.S(52), out focus, out lit);
+            var r = Row(Tall(label, LabelRoom), out focus, out lit);
             var control = GUIUtility.GetControlID(FocusType.Passive);
             var e = Event.current;
             switch (e.GetTypeForControl(control))
@@ -1078,27 +1177,13 @@ namespace MoreSledders
                 holdFired = false;
             }
             var progress = holdId == id && !holdFired ? Mathf.Clamp01((now - holdStart) / seconds) : 0f;
-            if (Draw.Repaint && Nav.Focused(focus)) Nav.HidePlate = progress > 0f;
-            if (Inform(focus, RowKind.Hold, hint, false)) FocusAction = "Hold";
+            if (Inform(focus, RowKind.Hold, label, hint, false)) FocusAction = "Hold";
             if (!Visible(r)) return fired;
-            var iw = Mathf.Min(Draw.Width(idle, Small), r.width * 0.45f);
-            var idleRect = new Rect(r.xMax - Edge - iw, r.y, iw, r.height);
-            if (progress <= 0f)
-            {
-                Label(r, label, lit, false, false, iw, Theme.Text);
-                Draw.Text(idleRect, idle, Small, Ink(Theme.Muted, lit), Anchor.Right);
-                return fired;
-            }
-            Draw.Round(r, Theme.Field, Draw.S(4));
-            var fill = new Rect(r.x, r.y, Mathf.Max(Draw.S(8), r.width * progress), r.height);
-            Draw.Plate(fill, Theme.Accent);
-            Label(r, label, 0f, false, false, iw, Theme.Text);
-            Draw.Text(idleRect, idle, Small, Theme.Muted, Anchor.Right);
-            GUI.BeginGroup(fill);
-            var local = new Rect(0f, 0f, r.width, r.height);
-            Label(local, label, 1f, false, false, iw, Theme.Text);
-            Draw.Text(new Rect(idleRect.x - r.x, 0f, iw, r.height), idle, Small, Theme.OnAccent, Anchor.Right);
-            GUI.EndGroup();
+            Label(r, label, lit, false, LabelRoom, Theme.Soft);
+            var box = Control(r, Draw.S(36));
+            Box(box, lit);
+            if (progress > 0f) Draw.Round(new Rect(box.x, box.y, box.width * progress, box.height), Theme.Fade(Theme.Accent, 0.35f), 0f);
+            Draw.Text(box, idle, Body, Ink(Theme.Soft, lit), Anchor.Center);
             return fired;
         }
     }

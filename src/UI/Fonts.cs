@@ -84,6 +84,7 @@ namespace MoreSledders
             appliedName = name;
             appliedCount = found.Count;
             Draw.DisplayFont = Named("FiraSansCondensed-Black");
+            Draw.LogoFont = Named("ST-SimpleSquare-Italic");
             Draw.BoldFont = null;
             Font font = null;
             if (name == "Auto")
@@ -119,7 +120,40 @@ namespace MoreSledders
         private static int rawH;
         private static int started;
 
+        private static Texture2D edge;
+        private static Texture2D tip;
+        private static float nextLook;
+
         internal static Texture2D Plate { get { return plate; } }
+
+        internal static Texture2D Edge
+        {
+            get
+            {
+                Look();
+                return edge;
+            }
+        }
+
+        internal static Texture2D Tip
+        {
+            get
+            {
+                Look();
+                return tip;
+            }
+        }
+
+        private static void Look()
+        {
+            if (edge != null && tip != null || Time.unscaledTime < nextLook) return;
+            nextLook = Time.unscaledTime + 3f;
+            foreach (var texture in Resources.FindObjectsOfTypeAll<Texture2D>())
+            {
+                if (texture.name == "infoboxedge_skewed") edge = texture;
+                else if (texture.name == "tooltip_box") tip = texture;
+            }
+        }
 
         internal static void Load()
         {

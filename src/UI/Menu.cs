@@ -24,6 +24,19 @@ namespace MoreSledders
             public Action<Rect> Raw;
             public Prefs Prefs;
             public bool Free;
+            public Part[] Parts;
+        }
+
+        private sealed class Part
+        {
+            public readonly string Key;
+            public readonly string[] Sections;
+
+            public Part(string mod, params string[] sections)
+            {
+                Key = "mod:" + mod;
+                Sections = sections;
+            }
         }
 
         public static bool IsOpen { get; private set; }
@@ -36,7 +49,9 @@ namespace MoreSledders
         private const string SubControls = "controls";
         private const string SubPins = "pins";
         private const string SubNews = "news";
-        private static readonly string[] groups = { "RIDE", "WORLD", "MODS", "LOADER" };
+        private const string SubKeys = "keys";
+        private const string Setup = "sys:settings";
+        private const string OtherMods = "cat:mods";
         private static readonly string[] sides = { "Left", "Right" };
         private static readonly string[] views = { "Controller", "Keyboard", "Free keys" };
         private static readonly List<Tab> tabs = new List<Tab>();
@@ -81,17 +96,18 @@ namespace MoreSledders
         private static Wheel.Pin pendingInvoke;
         private static string resetArmed;
         private static float resetArmedAt;
-        private static string changedKey;
-        private static float changedAt;
         private static int changedCount;
         private static int resettableCount;
         private static float switchedAt = -10f;
         private static int switchDir;
-        private static string tabHint;
         private static bool searchTyping;
         private static float shownScale = 1f;
         private static string changedText = "";
         private static int changedTextFor = -1;
+        private static readonly List<Pref> changedHere = new List<Pref>();
+        private static readonly List<HintCap> caps = new List<HintCap>();
+        private static readonly List<Pref<Key>> keyRows = new List<Pref<Key>>();
+        private static readonly List<Pref<PadButton>> padRows = new List<Pref<PadButton>>();
         private static string matchText = "";
         private static int matchTextFor = -1;
         private static readonly List<ModEntry> externalMods = new List<ModEntry>();
@@ -117,6 +133,7 @@ namespace MoreSledders
             blockInput = prefs.Toggle("block_input", true, "Pause game controls in the menu", "Your sled ignores keys, mouse and pad while the menu is open");
             lastTab = prefs.Hidden("tab", "");
             Updater.Init(prefs, lastTab.Value.Length > 0);
+            Counter.Init(prefs);
             Theme.SetAccent(accent.Value);
             accent.Changed += v => Theme.SetAccent(v);
             activeKey = lastTab.Value;
@@ -195,11 +212,50 @@ namespace MoreSledders
 
         internal static void BuildSystemPages()
         {
-            AddPage("sys:mods", "Mods", "everything in the Mods folder, changed files reload on their own", 900, DrawMods, true);
-            AddPage("sys:console", "Console", "loader, mod and game log", 910, p => { }, true, false);
+            AddCategory("sled", "Sled", 1,
+                new Part("Sled", "", "Actions", "Rider"),
+                new Part("Sled", "Fly"),
+                new Part("Sled", "Boost and hop"),
+                new Part("Sled", "Engine", "Handling"),
+                new Part("Chaos", "Garage paint"));
+            AddCategory("tricks", "Tricks", 2,
+                new Part("Fun", "Flips and launches", "Rewind"),
+                new Part("Fun", "Slow motion"),
+                new Part("Fun", "Physics", "Stunts"),
+                new Part("Ride", "Combos", "Ghost race", "Routes on this map", "Ghost and timer"));
+            AddCategory("travel", "Travel", 3,
+                new Part("Teleport", "", "Map", "Saved spots"),
+                new Part("Teleport", "Riders"),
+                new Part("World", "Fast travel"),
+                new Part("Teleport", "Options"),
+                new Part("Teleport", "Places"));
+            AddCategory("world", "World", 4,
+                new Part("World", "Time", "Weather"),
+                new Part("Visuals", "Sky"),
+                new Part("World", "Speed"),
+                new Part("Chaos", "Planet"),
+                new Part("Sandbox", "Props", "Physgun", "Duplicator"),
+                new Part("Chaos", "Avalanche", "Gravity gun", "Shockwave"));
+            AddCategory("camera", "Camera", 5,
+                new Part("Camera", "Camera"),
+                new Part("Ride", "Photo mode"),
+                new Part("Visuals", "View", "Blur and grain", "Colours"),
+                new Part("Camera", "Freecam feel", "Orbit feel"));
+            AddCategory("online", "Online", 6,
+                new Part("Server", null),
+                new Part("Fun", "Riders"),
+                new Part("Camera", "Spectate"));
+            AddPage(Setup, "Setup", null, 920, DrawSettings);
+            FindTab(Setup).Prefs = prefs;
+            AddPage("sys:mods", "Mods", null, 900, DrawMods, true);
+            AddPage("sys:console", "Console", null, 910, p => { }, true, false);
             FindTab("sys:console").Raw = DevConsole.DrawPanel;
-            AddPage("sys:settings", "Settings", "how the menu looks and behaves", 920, DrawSettings);
-            FindTab("sys:settings").Prefs = prefs;
+        }
+
+        private static void AddCategory(string key, string title, int order, params Part[] parts)
+        {
+            AddPage("cat:" + key, title, null, order, null, false, false);
+            FindTab("cat:" + key).Parts = parts;
         }
 
         private static Tab FindTab(string key)
@@ -209,27 +265,39 @@ namespace MoreSledders
             return null;
         }
 
-        internal static string TabTitle(string key)
+        internal static string Place(string key, string section)
         {
-            var t = FindTab(key);
-            return t != null ? t.Title : key ?? "";
-        }
-
-        private static string Group(Tab tab)
-        {
-            if (tab.Key.StartsWith("sys:")) return "LOADER";
-            if (tab.Entry != null && !tab.Entry.Builtin) return "MODS";
-            return tab.Order < 20 ? "RIDE" : "WORLD";
+            foreach (var tab in tabs)
+            {
+                if (tab.Parts == null) continue;
+                foreach (var part in tab.Parts)
+                    if (part.Key == key && (part.Sections == null || Array.IndexOf(part.Sections, section ?? "") >= 0)) return tab.Title;
+            }
+            var own = FindTab(key);
+            return own == null ? "" : own.Entry != null && !own.Entry.Builtin ? "Mods" : "Setup";
         }
 
         private static List<Tab> Ordered()
         {
             if (!orderDirty) return ordered;
             orderDirty = false;
+            tabs.RemoveAll(t => t.Key == OtherMods);
             ordered.Clear();
-            foreach (var g in groups)
-                foreach (var t in tabs)
-                    if (Group(t) == g) ordered.Add(t);
+            Tab setup = null;
+            var others = new List<Part>();
+            foreach (var t in tabs)
+            {
+                if (t.Key == Setup) setup = t;
+                else if (t.Parts != null) ordered.Add(t);
+                else if (t.Entry != null && !t.Entry.Builtin) others.Add(new Part(t.Entry.Mod.Name, null));
+            }
+            if (others.Count > 0)
+            {
+                var tab = new Tab { Key = OtherMods, Title = "Mods", Searchable = false, Parts = others.ToArray() };
+                tabs.Add(tab);
+                ordered.Add(tab);
+            }
+            if (setup != null) ordered.Add(setup);
             return ordered;
         }
 
@@ -500,6 +568,12 @@ namespace MoreSledders
                     if (kb.eKey.wasPressedThisFrame) SwitchTab(1);
                     if (kb.uKey.wasPressedThisFrame) PressBar();
                 }
+                if (kb.tabKey.wasPressedThisFrame)
+                {
+                    if (kb.shiftKey.isPressed) Nav.PageUp = true;
+                    else Nav.PageDown = true;
+                    Took();
+                }
                 if (kb.pageDownKey.wasPressedThisFrame)
                 {
                     Nav.PageDown = true;
@@ -676,12 +750,14 @@ namespace MoreSledders
             SetOpen(false);
         }
 
+        private static Tab SubPage { get { return sub != null && sub.StartsWith("tab:") ? FindTab(sub.Substring(4)) : null; } }
+
         private static bool RawActive
         {
             get
             {
-                var t = FindTab(activeKey);
-                return t != null && t.Raw != null && !searchMode && sub == null;
+                var t = SubPage;
+                return t != null && t.Raw != null && !searchMode;
             }
         }
 
@@ -731,7 +807,7 @@ namespace MoreSledders
                 Cursor.lockState = CursorLockMode.None;
                 Cursor.visible = true;
             }
-            var w = Mathf.Min(Draw.S(600), Screen.width - Draw.S(40));
+            var w = Mathf.Min(Draw.S(760), Screen.width);
             var shown = Anim.EaseOut(slide);
             var x = DrawerOnRight ? Screen.width - w * shown : -w * (1f - shown);
             var d = new Rect(Mathf.Round(x), 0f, w, Screen.height);
@@ -749,7 +825,7 @@ namespace MoreSledders
             if (e.type != EventType.KeyDown || !IsOpen) return;
             var typing = GUIUtility.keyboardControl != 0;
             if (Page.capturing != null || Page.padCapturing != null || Time.unscaledTime - Page.lastCaptureEnd < 0.1f
-                || e.keyCode == KeyCode.Escape || (Keys.Matches(e, menuKey.Value) && !(typing && TypesText(menuKey.Value))))
+                || e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.Tab || e.character == '\t' || (Keys.Matches(e, menuKey.Value) && !(typing && TypesText(menuKey.Value))))
             {
                 e.Use();
                 return;
@@ -777,7 +853,7 @@ namespace MoreSledders
                 Toasts.Show("Turn on " + tab.Title + " in Mods first", Toasts.Kind.Error);
                 return;
             }
-            var w = Mathf.Min(Draw.S(576), Screen.width);
+            var w = Mathf.Min(Draw.S(600), Screen.width);
             page.BeginInvoke(tab.Key, w, pin.Label, null, -1);
             Invoke(tab);
             if (!page.Invoked && pin.Index >= 0)
@@ -809,215 +885,195 @@ namespace MoreSledders
 
         private static void DrawDrawer(Rect d)
         {
-            Draw.Round(d, Theme.Window, 0f);
-            Draw.Round(new Rect(DrawerOnRight ? d.x : d.xMax - Draw.One, d.y, Draw.One, d.height), Theme.Line, 0f);
             var list = Ordered();
             if (list.Count == 0)
             {
                 if (Draw.Repaint) Nav.Drop();
                 return;
             }
+            var right = DrawerOnRight;
+            Backdrop(d, right);
             var active = FindTab(activeKey);
             if (active == null || IndexOf(list, active.Key) < 0) active = list[0];
             activeKey = active.Key;
-            var pad = Draw.S(28);
-            var top = d.y + Draw.S(28);
-            if (Draw.Repaint) tabHint = null;
-            float bodyTop;
-            if (searchMode) bodyTop = SearchHeader(d, top, pad);
-            else if (sub != null) bodyTop = SubHeader(d, top, pad, active);
-            else bodyTop = TabHeader(d, top, pad, list, active);
+            var left = right ? d.xMax - Draw.S(640) : d.x + Draw.S(40);
+            var width = Mathf.Min(Draw.S(600), d.width - Draw.S(60));
+            Draw.Logo(new Rect(left, Draw.S(28), width, Draw.S(32)), "MORE SLEDDERS", 32, Theme.Logo);
 
-            var strip = new Rect(d.x, d.yMax - Draw.S(56), d.width, Draw.S(56));
-            var bar = UpdateBar(d, strip.y, pad);
-            var hint = new Rect(d.x + pad, bar - Draw.S(54), d.width - pad * 2f, Draw.S(46));
-            var body = new Rect(d.x + Draw.S(12), bodyTop, d.width - Draw.S(28), hint.y - Draw.S(10) - bodyTop);
+            var row = new Rect(left, Draw.S(78), width, Draw.S(46));
+            if (searchMode) SearchHeader(row);
+            else if (sub != null) SubHeader(row);
+            else TabHeader(row, right ? d.xMax - Draw.S(12) - TabsWidth(list) : d.x + Draw.S(14), list, active);
 
-            if (!searchMode && sub == null && active.Raw != null)
+            var strip = Screen.height - Draw.S(68);
+            var bottom = UpdateBar(new Rect(left, strip - Draw.S(60), width, Draw.S(46)), strip - Draw.S(12));
+            var body = new Rect(left, Draw.S(146), width, bottom - Draw.S(146));
+            var raw = RawActive ? SubPage : null;
+            if (raw != null)
             {
                 Nav.BeginPage();
                 Nav.Forget();
                 if (Draw.Repaint) Page.ClearFocus();
                 try
                 {
-                    active.Raw(new Rect(body.x + Draw.S(8), body.y, body.width - Draw.S(8), body.height));
+                    raw.Raw(body);
                 }
                 catch (Exception ex)
                 {
-                    if (Draw.Repaint) Log.Error("Menu", active.Title + " panel failed: " + ex);
+                    if (Draw.Repaint) Log.Error("Menu", raw.Title + " panel failed: " + ex);
                 }
                 if (Draw.Repaint) Nav.Drop();
             }
-            else DrawList(d, body, searchMode ? searchTab : sub != null ? subTab : active);
+            else DrawList(new Rect(right ? body.x - Draw.S(20) : body.xMax + Draw.S(12), body.y, Draw.S(8), body.height), body, searchMode ? searchTab : sub != null ? subTab : active);
 
-            DrawHint(d, hint);
-            DrawStrip(strip, pad);
+            DrawTip(d, body, right);
+            DrawStrip(left, strip);
         }
 
-        private static float TabHeader(Rect d, float top, float pad, List<Tab> list, Tab active)
+        private static void Backdrop(Rect d, bool right)
+        {
+            var edge = GameArt.Edge;
+            var solid = Mathf.Min(Draw.S(edge == null ? 700 : 600), d.width);
+            Draw.Round(new Rect(right ? d.xMax - solid : d.x, 0f, solid, Screen.height), Theme.Fade(Color.black, 0.98f), 0f);
+            if (edge == null) return;
+            var w = Draw.S(256);
+            var r = new Rect(right ? d.xMax - solid - w : d.x + solid, 0f, w, Screen.height);
+            Draw.Piece(r, edge, right ? new Rect(1f, 0f, -1f, 1f) : new Rect(0f, 0f, 1f, 1f), Theme.Fade(Color.black, 0.98f));
+        }
+
+        private static float TabWidth(Tab tab)
+        {
+            return Draw.TitleWidth(Upper(tab.Title), 23) + Draw.S(26);
+        }
+
+        private static float TabsWidth(List<Tab> list)
+        {
+            var width = Draw.S(52);
+            for (int i = 0; i < list.Count; i++) width += TabWidth(list[i]);
+            return width;
+        }
+
+        private static void TabHeader(Rect row, float x, List<Tab> list, Tab active)
         {
             var e = Event.current;
-            var row = new Rect(d.x + pad, top, d.width - pad * 2f, Draw.S(52));
-            var n = list.Count;
+            var back = Pad.Active ? "L1" : "Q";
+            var next = Pad.Active ? "R1" : "E";
+            var side = new Rect(x, row.y, Draw.S(26), row.height);
+            if (Step(side, back)) SwitchTab(-1);
+            x = side.xMax;
             var index = IndexOf(list, active.Key);
-            var faulted = active.Entry != null && active.Entry.Faulted;
-            var tw = Mathf.Min(Draw.TitleWidth(active.Title, 40), row.width * 0.6f);
-            Draw.Title(row, active.Title, 40, faulted ? Theme.Danger : Theme.Text, Anchor.Center);
-            if (n > 1)
+            for (int i = 0; i < list.Count; i++)
             {
-                var prev = list[(index - 1 + n) % n];
-                var next = list[(index + 1) % n];
-                var room = (row.width - tw) / 2f - Draw.S(14);
-                var leftZone = new Rect(row.x, row.y, room, row.height);
-                var rightZone = new Rect(row.xMax - room, row.y, room, row.height);
-                var mouse = e.mousePosition;
-                var leftHot = IsOpen && leftZone.Contains(mouse);
-                var rightHot = IsOpen && rightZone.Contains(mouse);
-                var lw = Pad.Active ? Icons.GlyphWidth(PadButton.L1) : Icons.CapWidth("Q");
-                var rw = Pad.Active ? Icons.GlyphWidth(PadButton.R1) : Icons.CapWidth("E");
-                var gh = Draw.S(26);
-                var lg = new Rect(row.x, Mathf.Round(row.center.y - gh / 2f), lw, gh);
-                var rg = new Rect(row.xMax - rw, lg.y, rw, gh);
-                if (Pad.Active)
+                var title = Upper(list[i].Title);
+                var r = new Rect(x, row.y, TabWidth(list[i]), row.height);
+                x = r.xMax;
+                var hot = IsOpen && r.Contains(e.mousePosition);
+                if (i == index)
                 {
-                    Icons.Glyph(PadButton.L1, lg, leftHot ? Theme.Text : Theme.Muted);
-                    Icons.Glyph(PadButton.R1, rg, rightHot ? Theme.Text : Theme.Muted);
+                    Draw.Round(r, Theme.Hex(0x141414, 1f), 0f);
+                    Draw.Outline(r, Theme.Accent, Draw.S(2), 0f);
                 }
-                else
-                {
-                    Icons.Cap(lg, "Q", leftHot ? Theme.Text : Theme.Muted);
-                    Icons.Cap(rg, "E", rightHot ? Theme.Text : Theme.Muted);
-                }
-                var nameW = room - lw - Draw.S(10);
-                if (Draw.TitleWidth(prev.Title, 20) <= nameW)
-                    Draw.Title(new Rect(lg.xMax + Draw.S(10), row.y, nameW, row.height), prev.Title, 20, leftHot ? Theme.Soft : Theme.Muted, Anchor.Left);
-                if (Draw.TitleWidth(next.Title, 20) <= nameW)
-                    Draw.Title(new Rect(rg.x - Draw.S(10) - nameW, row.y, nameW, row.height), next.Title, 20, rightHot ? Theme.Soft : Theme.Muted, Anchor.Right);
-                if (IsOpen && e.type == EventType.MouseDown && e.button == 0)
-                {
-                    if (leftHot)
-                    {
-                        SwitchTab(-1);
-                        e.Use();
-                    }
-                    else if (rightHot)
-                    {
-                        SwitchTab(1);
-                        e.Use();
-                    }
-                }
+                Draw.Title(r, title, 23, i == index ? Theme.Accent : hot ? Theme.Text : Theme.Soft, Anchor.Center);
+                if (!hot || i == index || e.type != EventType.MouseDown || e.button != 0) continue;
+                Jump(list[i], i > index ? 1 : -1);
+                e.Use();
             }
-            var gap = Draw.S(4);
-            var mw = Mathf.Clamp((row.width - gap * (n - 1)) / n, Draw.S(6), Draw.S(24));
-            var mh = Draw.S(4);
-            var total = mw * n + gap * (n - 1);
-            var mx = Mathf.Round(d.center.x - total / 2f);
-            var my = row.yMax + Draw.S(10);
-            for (int i = 0; i < n; i++)
-            {
-                var t = list[i];
-                var r = new Rect(mx + i * (mw + gap), my, mw, mh);
-                var hit = new Rect(r.x - gap / 2f, r.y - Draw.S(8), mw + gap, Draw.S(20));
-                var hot = IsOpen && hit.Contains(e.mousePosition);
-                var color = i == index ? Theme.Accent
-                    : t.Entry != null && t.Entry.Faulted ? Theme.Danger
-                    : t.Entry != null && !t.Entry.Enabled ? Theme.Line
-                    : hot ? Theme.Soft : Theme.Light;
-                Draw.Round(r, color, Draw.S(2));
-                if (!hot) continue;
-                if (Draw.Repaint) tabHint = t.Title;
-                if (e.type == EventType.MouseDown && e.button == 0 && i != index)
-                {
-                    Jump(t, i > index ? 1 : -1);
-                    e.Use();
-                }
-            }
-            return my + mh + Draw.S(22);
+            if (Step(new Rect(x, row.y, Draw.S(26), row.height), next)) SwitchTab(1);
         }
 
-        private static float UpdateBar(Rect d, float bottom, float pad)
+        private static bool Step(Rect r, string key)
+        {
+            var e = Event.current;
+            var hot = IsOpen && r.Contains(e.mousePosition);
+            Draw.Text(r, key, 18, hot ? Theme.Text : Theme.Edge, Anchor.Center);
+            if (!hot || e.type != EventType.MouseDown || e.button != 0) return false;
+            e.Use();
+            return true;
+        }
+
+        private static readonly Dictionary<string, string> uppers = new Dictionary<string, string>();
+
+        private static string Upper(string text)
+        {
+            string upper;
+            if (!uppers.TryGetValue(text, out upper)) uppers[text] = upper = text.ToUpperInvariant();
+            return upper;
+        }
+
+        private static float UpdateBar(Rect r, float bottom)
         {
             var text = Updater.BarText;
-            if (text == null || searchMode || sub == SubNews) return bottom;
+            if (text == null || searchMode || sub != null) return bottom;
             var e = Event.current;
             var action = Updater.BarAction;
-            var r = new Rect(DrawerOnRight ? d.x + Draw.One : d.x, bottom - Draw.S(52), d.width - Draw.One, Draw.S(52));
             var hot = IsOpen && action != null && r.Contains(e.mousePosition);
-            Draw.Round(r, hot ? Theme.TileHover : Theme.Tile, 0f);
-            var right = d.xMax - pad;
+            var room = r.width;
             if (action != null)
             {
-                var gw = Pad.Active ? Icons.GlyphWidth(PadButton.Share) : Icons.CapWidth("U");
-                var aw = Draw.Width(action, 17, true);
-                var ar = new Rect(right - aw - Draw.One, r.y, aw + Draw.S(2), r.height);
-                var g = new Rect(ar.x - Draw.S(10) - gw, Mathf.Round(r.center.y - Draw.S(13)), gw, Draw.S(26));
-                if (Pad.Active) Icons.Glyph(PadButton.Share, g, Theme.Accent);
-                else Icons.Cap(g, "U", Theme.Accent);
-                Draw.Text(ar, action, 17, Theme.Accent, Anchor.Left, true);
-                right = g.x - Draw.S(12);
+                var ar = new Rect(r.xMax - Draw.TitleWidth(action, 20), r.y, Draw.TitleWidth(action, 20) + Draw.S(2), r.height);
+                Draw.Title(ar, action, 20, hot ? Theme.Text : Theme.Accent);
+                var key = Pad.Active ? Pad.Name(PadButton.Share) : "U";
+                var kw = Mathf.Max(Draw.S(28), Draw.Width(key, 16) + Draw.S(14));
+                var kr = new Rect(ar.x - kw - Draw.S(12), Mathf.Round(r.center.y - Draw.S(14)), kw, Draw.S(28));
+                Draw.Outline(kr, Theme.Accent, Draw.S(2), 0f);
+                Draw.Text(kr, key, 16, Theme.Accent, Anchor.Center);
+                room = kr.x - r.x - Draw.S(12);
             }
-            Draw.Text(new Rect(d.x + pad, r.y, right - d.x - pad, r.height), text, 17, Theme.Text);
+            Draw.Text(new Rect(r.x + Draw.S(2), r.y, room, r.height), text, 18, Theme.Soft);
             if (hot && e.type == EventType.MouseDown && e.button == 0)
             {
                 PressBar();
                 e.Use();
             }
-            return r.y;
+            return r.y - Draw.S(8);
         }
 
         private static void PressBar()
         {
-            if (Updater.BarText == null || searchMode || sub == SubNews) return;
+            if (Updater.BarText == null || searchMode || sub != null) return;
             if (Updater.Now == Updater.State.Offered || Updater.Now == Updater.State.Failed) Updater.Press();
             else if (Updater.BarAction != null) OpenSub(SubNews);
         }
 
-        private static float SubHeader(Rect d, float top, float pad, Tab parent)
+        private static string SubTitle
         {
-            var e = Event.current;
-            var row = new Rect(d.x + pad, top, d.width - pad * 2f, Draw.S(52));
-            var title = sub == SubControls ? "Controls" : sub == SubNews ? "What's new" : "Favourites";
-            Draw.Title(row, title, 40, Theme.Text, Anchor.Center);
-            var tw = Mathf.Min(Draw.TitleWidth(title, 40), row.width * 0.6f);
-            var room = (row.width - tw) / 2f - Draw.S(14);
-            var zone = new Rect(row.x, row.y, room, row.height);
-            var hot = IsOpen && zone.Contains(e.mousePosition);
-            var gw = Pad.Active ? Icons.GlyphWidth(PadButton.Circle) : Icons.CapWidth("Esc");
-            var gh = Draw.S(26);
-            var g = new Rect(row.x, Mathf.Round(row.center.y - gh / 2f), gw, gh);
-            if (Pad.Active) Icons.Glyph(PadButton.Circle, g, hot ? Theme.Text : Theme.Muted);
-            else Icons.Cap(g, "Esc", hot ? Theme.Text : Theme.Muted);
-            Draw.Title(new Rect(g.xMax + Draw.S(10), row.y, room - gw - Draw.S(10), row.height), parent.Title, 20, hot ? Theme.Soft : Theme.Muted, Anchor.Left);
-            if (hot && e.type == EventType.MouseDown && e.button == 0)
+            get
             {
-                Back();
-                e.Use();
+                switch (sub)
+                {
+                    case SubControls: return "Game controls";
+                    case SubNews: return "What's new";
+                    case SubKeys: return "Keys and buttons";
+                    case SubPins: return "Favourites wheel";
+                }
+                var tab = SubPage;
+                return tab == null ? "" : tab.Key == "mod:Performance" ? "Frame rate and graphics" : tab.Title;
             }
-            return row.yMax + Draw.S(36);
         }
 
-        private static float SearchHeader(Rect d, float top, float pad)
+        private static void SubHeader(Rect row)
         {
             var e = Event.current;
-            var row = new Rect(d.x + pad, top, d.width - pad * 2f, Draw.S(52));
-            var gw = Pad.Active ? Icons.GlyphWidth(PadButton.Circle) : Icons.CapWidth("Esc");
-            var gh = Draw.S(26);
-            var g = new Rect(row.xMax - gw, Mathf.Round(row.center.y - gh / 2f), gw, gh);
-            var close = new Rect(g.x - Draw.S(8), row.y, gw + Draw.S(8), row.height);
-            var hot = IsOpen && close.Contains(e.mousePosition);
-            if (Pad.Active) Icons.Glyph(PadButton.Circle, g, hot ? Theme.Text : Theme.Muted);
-            else Icons.Cap(g, "Esc", hot ? Theme.Text : Theme.Muted);
-            if (hot && e.type == EventType.MouseDown && e.button == 0)
-            {
-                CloseSearch();
-                e.Use();
-                return row.yMax + Draw.S(36);
-            }
-            var field = new Rect(row.x, row.y, row.width - gw - Draw.S(16), row.height);
+            var title = Upper(SubTitle);
+            var r = new Rect(row.x, row.y, Draw.TitleWidth(title, 23) + Draw.S(40), row.height);
+            var hot = IsOpen && r.Contains(e.mousePosition);
+            Icons.Paint("left", new Vector2(r.x + Draw.S(8), r.center.y), Draw.S(24), hot ? Theme.Text : Theme.Accent);
+            Draw.Title(new Rect(r.x + Draw.S(28), r.y, r.width, r.height), title, 23, hot ? Theme.Text : Theme.Accent);
+            if (!hot || e.type != EventType.MouseDown || e.button != 0) return;
+            Back();
+            e.Use();
+        }
+
+        private static void SearchHeader(Rect row)
+        {
+            var e = Event.current;
+            var countW = Draw.S(130);
+            Draw.Outline(row, Theme.Accent, Draw.S(2), 0f);
+            var field = new Rect(row.x + Draw.S(12), row.y, row.width - countW - Draw.S(24), row.height);
             var focused = GUI.GetNameOfFocusedControl() == SearchControl;
             if (e.type == EventType.Repaint) searchTyping = focused;
             GUI.SetNextControlName(SearchControl);
-            var typed = GUI.TextField(field, search, 48, Draw.BigField(34));
+            var typed = GUI.TextField(field, search, 48, Draw.BigField(23));
             if (focusSearch && e.type == EventType.Repaint)
             {
                 GUI.FocusControl(SearchControl);
@@ -1042,22 +1098,17 @@ namespace MoreSledders
                 searchTab.Free = false;
                 Nav.Focus = 0;
             }
-            if (search.Length == 0) Draw.Title(field, "Search every tab", 34, Theme.Faint, Anchor.Left);
-            var countRow = new Rect(row.x, row.yMax + Draw.S(4), row.width, Draw.S(22));
-            if (search.Trim().Length > 0)
+            if (search.Length == 0) Draw.Title(field, "Search everything", 23, Theme.Edge, Anchor.Left);
+            if (search.Trim().Length == 0) return;
+            if (matchTextFor != lastMatches)
             {
-                if (matchTextFor != lastMatches)
-                {
-                    matchTextFor = lastMatches;
-                    matchText = lastMatches == 0 ? "No matches" : lastMatches == 1 ? "1 match" : Number(lastMatches) + " matches";
-                }
-                Draw.Text(countRow, matchText, 15, Theme.Muted);
+                matchTextFor = lastMatches;
+                matchText = lastMatches == 0 ? "No matches" : lastMatches == 1 ? "1 match" : Number(lastMatches) + " matches";
             }
-            else Draw.Text(countRow, Pad.Active ? "Type on the keyboard. Circle closes search." : "Type a word. Up and Down pick a result, Esc closes search.", 15, Theme.Muted);
-            return row.yMax + Draw.S(36);
+            Draw.Text(new Rect(row.xMax - countW - Draw.S(12), row.y, countW, row.height), matchText, 16, Theme.Muted, Anchor.Right);
         }
 
-        private static void DrawList(Rect d, Rect body, Tab tab)
+        private static void DrawList(Rect track, Rect body, Tab tab)
         {
             var e = Event.current;
             if (IsOpen && e.type == EventType.ScrollWheel && body.Contains(e.mousePosition))
@@ -1085,10 +1136,11 @@ namespace MoreSledders
                     tab.Free = true;
                 }
                 else if (Nav.Moved) tab.Free = false;
-                if (!tab.Free && Nav.HasFocusRect)
+                if (!float.IsNaN(Nav.Jump) && Nav.Focus > 0) tab.ScrollTarget += Nav.Jump;
+                else if (!tab.Free && Nav.HasFocusRect)
                 {
                     var fr = Nav.FocusRect;
-                    var margin = Draw.S(64);
+                    var margin = Draw.S(36);
                     if (Nav.Focus == 0) tab.ScrollTarget = 0f;
                     else if (fr.y < margin) tab.ScrollTarget += fr.y - margin;
                     else if (fr.yMax > h - margin) tab.ScrollTarget += fr.yMax - h + margin;
@@ -1100,7 +1152,6 @@ namespace MoreSledders
             var maxScroll = Mathf.Max(0f, tab.Content - h);
             if (maxScroll > 0f)
             {
-                var track = new Rect(DrawerOnRight ? d.x + Draw.S(4) : d.xMax - Draw.S(10), body.y, Draw.S(4), h);
                 var hitTrack = new Rect(track.x - Draw.S(6), track.y, track.width + Draw.S(12), track.height);
                 var thumbH = Mathf.Max(Draw.S(36), track.height * h / tab.Content);
                 if (IsOpen && e.type == EventType.MouseDown && e.button == 0 && hitTrack.Contains(e.mousePosition)) scrollDrag = true;
@@ -1113,7 +1164,8 @@ namespace MoreSledders
                     e.Use();
                 }
                 var thumb = new Rect(track.x, track.y + (track.height - thumbH) * Mathf.Clamp01(tab.Scroll / maxScroll), track.width, thumbH);
-                Draw.Round(thumb, scrollDrag || hitTrack.Contains(e.mousePosition) ? Theme.Muted : Theme.Light, Draw.S(2));
+                Draw.Round(track, Theme.Fade(Color.white, 0.08f), 0f);
+                Draw.Round(thumb, scrollDrag || hitTrack.Contains(e.mousePosition) ? Theme.Soft : Theme.Edge, 0f);
             }
             if (e.rawType == EventType.MouseUp) scrollDrag = false;
             tab.ScrollTarget = Mathf.Clamp(tab.ScrollTarget, 0f, maxScroll);
@@ -1123,67 +1175,83 @@ namespace MoreSledders
 
         private static void DrawTab(float w, float h, Tab tab)
         {
-            var e = Event.current;
             page.Begin(tab.Key, w, h, tab.Scroll, tab.Wide);
-            if (tab.Entry != null && !tab.Entry.Enabled)
-            {
-                page.Note(tab.Entry.Faulted ? "This mod stopped after an error: " + tab.Entry.LastError : "This mod is turned off. Turn it on in Mods.", tab.Entry.Faulted);
-                if (page.Button("Turn on", ButtonKind.Primary)) ModLoader.SetEnabled(tab.Entry, true);
-            }
+            page.HideBinds = tab.Parts != null && tab.Key != OtherMods;
+            if (tab.Parts == null) DrawPage(tab);
             else
             {
-                try
+                Part last = null;
+                foreach (var part in tab.Parts)
                 {
-                    tab.Draw(page);
+                    var own = FindTab(part.Key);
+                    if (own == null) continue;
+                    var seen = last != null && last.Key == part.Key;
+                    last = part;
+                    page.BeginPart(own.Key, own.Title, part.Sections);
+                    if (!own.Entry.Enabled)
+                    {
+                        if (!seen) DrawOff(own);
+                        continue;
+                    }
+                    if (tab.Key == OtherMods) page.Section(own.Title);
+                    DrawPage(own);
                 }
-                catch (Exception ex)
-                {
-                    if (e.type == EventType.Repaint) Log.Error("Menu", tab.Title + " page failed: " + ex);
-                    if (tab.Entry != null) ModLoader.Guard(tab.Entry, "OnMenu", () => { throw ex; });
-                }
-                ResetRow(tab);
+                page.BeginPart(tab.Key, tab.Title, null);
             }
+            ResetRow(tab);
             tab.Content = page.End(tab.Scroll);
+        }
+
+        private static void DrawOff(Tab own)
+        {
+            page.BeginPart(own.Key, own.Title, null);
+            if (own.Entry.Faulted) page.Note(own.Title + " stopped after an error: " + own.Entry.LastError, true);
+            if (page.Item(own.Title + " is turned off", null, "Turn on") == 0) ModLoader.SetEnabled(own.Entry, true);
+        }
+
+        private static void DrawPage(Tab tab)
+        {
+            try
+            {
+                tab.Draw(page);
+            }
+            catch (Exception ex)
+            {
+                if (Draw.Repaint) Log.Error("Menu", tab.Title + " page failed: " + ex);
+                if (tab.Entry != null) ModLoader.Guard(tab.Entry, "OnMenu", () => { throw ex; });
+            }
         }
 
         private static void Count(Tab tab)
         {
-            if (changedKey == tab.Key && Time.unscaledTime - changedAt < 0.25f) return;
-            changedKey = tab.Key;
-            changedAt = Time.unscaledTime;
+            if (!Draw.Repaint) return;
+            changedHere.Clear();
+            changedHere.AddRange(page.Shown);
+            if (tab.Prefs != null)
+                foreach (var pref in tab.Prefs.Items)
+                    if (!changedHere.Contains(pref)) changedHere.Add(pref);
             changedCount = 0;
             resettableCount = 0;
-            if (tab.Prefs != null)
+            foreach (var pref in changedHere)
             {
-                var items = tab.Prefs.Items;
-                for (int i = 0; i < items.Count; i++)
-                {
-                    var pref = items[i];
-                    if (pref.Kind == PrefKind.Hidden || Prefs.KeptOnReset(pref)) continue;
-                    resettableCount++;
-                    if (!pref.IsDefault) changedCount++;
-                }
-            }
-            if (tab.Key == "sys:settings" && Rumble.Allow != null)
-            {
+                if (!Prefs.CanReset(pref)) continue;
                 resettableCount++;
-                if (!Rumble.Allow.IsDefault) changedCount++;
+                if (!pref.IsDefault) changedCount++;
             }
         }
 
         private static void ResetRow(Tab tab)
         {
-            if (tab.Prefs == null) return;
             Count(tab);
             if (resettableCount == 0) return;
             var armed = resetArmed == tab.Key && Time.unscaledTime - resetArmedAt < 3f;
             if (changedTextFor != changedCount)
             {
                 changedTextFor = changedCount;
-                changedText = changedCount == 0 ? "All default" : changedCount == 1 ? "1 changed" : Number(changedCount) + " changed";
+                changedText = changedCount == 0 ? "nothing changed" : changedCount == 1 ? "1 changed" : Number(changedCount) + " changed";
             }
             page.Space(18f);
-            if (!page.Action(armed ? "Press again to reset" : "Reset this tab", armed ? ButtonKind.Danger : ButtonKind.Normal, changedText, false)) return;
+            if (!page.Action(armed ? "Press again to reset" : "Reset this page", armed ? ButtonKind.Danger : ButtonKind.Normal, changedText, false)) return;
             if (changedCount == 0)
             {
                 Toasts.Show("Everything in " + tab.Title + " is already default");
@@ -1196,19 +1264,13 @@ namespace MoreSledders
                 return;
             }
             resetArmed = null;
-            var n = tab.Prefs.ResetAll();
+            var n = Prefs.ResetSome(changedHere);
             if (n < 0)
             {
                 Toasts.Show("Could not save a backup, so nothing was reset. The console has the reason.", Toasts.Kind.Error);
                 return;
             }
-            if (tab.Key == "sys:settings" && Rumble.Allow != null && !Rumble.Allow.IsDefault)
-            {
-                Rumble.Allow.Reset();
-                n++;
-            }
-            changedKey = null;
-            Toasts.Show(tab.Title + ": " + (n == 1 ? "1 setting" : n + " settings") + " back to default. Settings has an undo", Toasts.Kind.Good);
+            Toasts.Show(tab.Title + ": " + (n == 1 ? "1 setting" : n + " settings") + " back to default. Setup has an undo", Toasts.Kind.Good);
         }
 
         private static void DrawSearch(float w, float h, Tab holder)
@@ -1218,10 +1280,9 @@ namespace MoreSledders
             var query = search.Trim();
             if (query.Length > 0)
             {
-                var list = Ordered();
-                for (int i = 0; i < list.Count; i++)
+                for (int i = 0; i < tabs.Count; i++)
                 {
-                    var tab = list[i];
+                    var tab = tabs[i];
                     if (!tab.Searchable || tab.Draw == null || tab.Raw != null) continue;
                     if (tab.Entry != null && !tab.Entry.Enabled) continue;
                     page.BeginTab(tab.Key, tab.Title);
@@ -1247,99 +1308,154 @@ namespace MoreSledders
         {
             page.Begin("sys:sub:" + sub, w, h, holder.Scroll, true);
             page.AllowPins = false;
+            var own = SubPage;
             if (sub == SubControls) DrawControls(page);
             else if (sub == SubNews) DrawNews(page);
-            else DrawPins(page);
+            else if (sub == SubKeys) DrawKeys(page);
+            else if (own == null) DrawPins(page);
+            else
+            {
+                page.AllowPins = own.Entry != null;
+                page.BeginPart(own.Key, own.Title, null);
+                if (own.Entry != null && !own.Entry.Enabled) DrawOff(own);
+                else
+                {
+                    page.HideBinds = own.Entry != null;
+                    DrawPage(own);
+                    page.BeginPart(sub, own.Title, null);
+                    if (own.Prefs != null) ResetRow(own);
+                }
+            }
             holder.Content = page.End(holder.Scroll);
         }
 
-        private static void DrawHint(Rect d, Rect r)
+        private static void DrawTip(Rect d, Rect body, bool right)
         {
-            string text;
+            if (!Draw.Repaint || !IsOpen) return;
             var warn = false;
+            string text;
             if (Page.capturing != null) text = Pad.Active ? "Press the key you want on the keyboard. Circle cancels." : "Press the key you want. Esc clears it.";
-            else if (Page.padCapturing != null) text = "Press the button you want on the pad. Esc on the keyboard cancels.";
-            else if (tabHint != null) text = tabHint;
+            else if (Page.padCapturing != null) text = "Press the button you want on the controller. Esc on the keyboard cancels.";
             else
             {
                 text = Page.HoverHint;
                 warn = Page.HoverWarn;
             }
-            if (string.IsNullOrEmpty(text) || !Draw.Repaint) return;
-            var h = Draw.WrappedHeight(text, 15, r.width);
-            if (h > r.height)
-            {
-                r = new Rect(r.x, r.yMax - h, r.width, h);
-                var back = Theme.Window;
-                back.a = 1f;
-                Draw.Round(new Rect(DrawerOnRight ? d.x + Draw.One : d.x, r.y - Draw.S(10), d.width - Draw.One, h + Draw.S(10)), back, 0f);
-            }
-            Draw.Wrapped(r, text, 15, warn ? Theme.Warn : Theme.Muted);
+            if (string.IsNullOrEmpty(text) || Page.FocusLabel == null || !Nav.HasFocusRect || RawActive) return;
+            var w = Draw.S(400);
+            var inner = w - Draw.S(74);
+            var titleH = Draw.TitleHeight(Page.FocusLabel, 24, inner);
+            var textH = Draw.WrappedHeight(text, 18, inner);
+            var h = Draw.S(18) + titleH + Draw.S(8) + textH + Draw.S(40);
+            var middle = Mathf.Clamp(body.y + Nav.FocusRect.center.y, body.y, body.yMax);
+            var top = Mathf.Clamp(middle - Draw.S(31), Draw.S(20), Screen.height - Draw.S(80) - h);
+            var r = new Rect(right ? d.xMax - Draw.S(752) - w : d.x + Draw.S(752), Mathf.Round(top), w, h);
+            Draw.Tip(r, right);
+            var x = r.x + Draw.S(right ? 26 : 48);
+            Draw.WrappedTitle(new Rect(x, r.y + Draw.S(18), inner, titleH), Page.FocusLabel, 24, warn ? Theme.Warn : Theme.Accent);
+            Draw.Wrapped(new Rect(x, r.y + Draw.S(26) + titleH, inner, textH), text, 18, Theme.Text);
         }
 
-        private static float Hint(float x, float cy, PadButton glyph, string key, string label, float limit)
+        private struct HintCap
         {
-            var usePad = glyph != PadButton.None && (Pad.Active || key == null);
-            var gw = usePad ? Icons.GlyphWidth(glyph) : Icons.CapWidth(key);
-            var lw = Draw.Width(label, 15);
-            if (x + gw + Draw.S(8) + lw > limit) return limit;
-            var g = new Rect(x, Mathf.Round(cy - Draw.S(12)), gw, Draw.S(24));
-            if (usePad) Icons.Glyph(glyph, g, Theme.Text);
-            else Icons.Cap(g, key, Theme.Soft);
-            x = g.xMax + Draw.S(8);
-            Draw.Text(new Rect(x, g.y, lw + Draw.S(2), g.height), label, 15, Theme.Muted);
-            return x + lw + Draw.S(20);
+            public PadButton Button;
+            public string Key;
+            public string Label;
         }
 
-        private static float HintWidth(PadButton glyph, string key, string label)
+        private static void Hint(PadButton button, string key, string label)
         {
-            var usePad = glyph != PadButton.None && (Pad.Active || key == null);
-            return (usePad ? Icons.GlyphWidth(glyph) : Icons.CapWidth(key)) + Draw.S(8) + Draw.Width(label, 15);
+            caps.Add(new HintCap { Button = button, Key = key, Label = Upper(label) });
         }
 
-        private static void DrawStrip(Rect strip, float pad)
+        private static void DrawStrip(float x, float y)
         {
             if (!Draw.Repaint) return;
-            Draw.Round(new Rect(strip.x, strip.y, strip.width, Draw.One), Theme.Line, 0f);
-            var cy = strip.center.y;
-            var backGlyph = PadButton.Circle;
-            string backLabel;
-            if (Page.capturing != null) backLabel = Pad.Active ? "Cancel" : "Clear";
-            else if (Page.padCapturing != null)
+            caps.Clear();
+            if (Page.capturing != null) Hint(PadButton.Circle, "Esc", Pad.Active ? "Cancel" : "Clear");
+            else if (Page.padCapturing != null) Hint(PadButton.None, "Esc", "Cancel");
+            else
             {
-                backGlyph = PadButton.None;
-                backLabel = "Cancel";
+                if (Page.FocusKind == RowKind.Slider) Hint(PadButton.DpadLeft, "A D", "Adjust");
+                else if (Page.FocusAction != null) Hint(PadButton.Cross, "Enter", Page.FocusAction);
+                if (Page.FocusSecond != null) Hint(PadButton.Square, "R", Page.FocusSecond);
+                if (Page.FocusResettable && Page.FocusChanged) Hint(PadButton.Square, "R", "Back to " + Page.FocusBack);
+                if (Page.FocusKind == RowKind.Keybind || Page.FocusKind == RowKind.PadBind) Hint(PadButton.Triangle, "P", "Clear");
+                else if (Page.FocusPinnable) Hint(PadButton.Triangle, "P", Page.FocusPinned ? "Unpin" : "Pin");
+                if (Nav.HasSections) Hint(PadButton.R2, "Tab", "Next section");
+                if (!searchMode && !RawActive) Hint(PadButton.Options, "/", "Search");
+                Hint(PadButton.Circle, "Esc", searchMode || sub != null ? "Back" : "Close");
             }
-            else backLabel = searchMode || sub != null ? "Back" : "Close";
-            var bw = HintWidth(backGlyph, "Esc", backLabel);
-            var backX = strip.xMax - pad - bw;
-            Hint(backX, cy, backGlyph, "Esc", backLabel, strip.xMax);
-            if (Page.capturing != null || Page.padCapturing != null) return;
-            var x = strip.x + pad;
-            var limit = backX - Draw.S(16);
-            switch (Page.FocusKind)
+            var h = Draw.S(52);
+            var round = Draw.S(42);
+            var total = 0f;
+            for (int pass = 0; pass < 2; pass++)
             {
-                case RowKind.Toggle:
-                case RowKind.Button:
-                case RowKind.Choice:
-                case RowKind.Text:
-                case RowKind.Link:
-                case RowKind.Hold:
-                case RowKind.Keybind:
-                case RowKind.PadBind:
-                    if (Page.FocusAction != null) x = Hint(x, cy, PadButton.Cross, "Enter", Page.FocusAction, limit);
-                    break;
-                case RowKind.Item:
-                    if (Page.FocusAction != null) x = Hint(x, cy, PadButton.Cross, "Enter", Page.FocusAction, limit);
-                    if (Page.FocusSecond != null) x = Hint(x, cy, PadButton.Square, "R", Page.FocusSecond, limit);
-                    break;
-                case RowKind.Slider:
-                    x = Hint(x, cy, PadButton.DpadLeft, "Arrows", "Adjust", limit);
-                    break;
+                if (pass == 1 && x + total > Screen.width - Draw.S(20)) x = Mathf.Max(Draw.S(20), Screen.width - Draw.S(20) - total);
+                foreach (var cap in caps)
+                {
+                    var usePad = Pad.Active && cap.Button != PadButton.None;
+                    var kw = usePad ? Icons.GlyphWidth(cap.Button) : Draw.Width(cap.Key, 18);
+                    var pill = Mathf.Max(round, kw + Draw.S(18));
+                    var lw = Draw.Width(cap.Label, 18);
+                    var w = Draw.S(6) + pill + Draw.S(12) + lw + Draw.S(12);
+                    if (pass == 0)
+                    {
+                        total += w + Draw.S(12);
+                        continue;
+                    }
+                    Draw.Round(new Rect(x, y, w, h), Theme.Fade(Color.black, 0.9f), 0f);
+                    var r = new Rect(x + Draw.S(6), y + (h - round) / 2f, pill, round);
+                    Draw.Round(r, Theme.Accent, round / 2f);
+                    if (usePad) Icons.Bare(cap.Button, new Rect(r.center.x - kw / 2f, r.center.y - Draw.S(11), kw, Draw.S(22)), Color.black);
+                    else Draw.Text(r, cap.Key, 18, Color.black, Anchor.Center);
+                    Draw.Text(new Rect(r.xMax + Draw.S(12), y, lw + Draw.S(2), h), cap.Label, 18, Theme.Soft);
+                    x += w + Draw.S(12);
+                }
             }
-            if (Page.FocusResettable && Page.FocusChanged) x = Hint(x, cy, PadButton.Square, "R", "Reset", limit);
-            if (Page.FocusKind == RowKind.Keybind || Page.FocusKind == RowKind.PadBind) Hint(x, cy, PadButton.Triangle, "P", "Clear", limit);
-            else if (Page.FocusPinnable) Hint(x, cy, PadButton.Triangle, "P", Page.FocusPinned ? "Unpin" : "Pin", limit);
+        }
+
+        private static string KeyGroup(ModEntry entry)
+        {
+            if (!entry.Builtin) return entry.Mod.Name;
+            switch (entry.Mod.Name)
+            {
+                case "Teleport": return "Travel";
+                case "Fun": return "Tricks";
+                case "Ride": return "Races and photo mode";
+                case "Sandbox": return "Props";
+                case "Chaos": return "Avalanche and gravity gun";
+            }
+            return entry.Mod.Name;
+        }
+
+        private static void DrawKeys(Page p)
+        {
+            p.Note(Pad.Active ? "Every controller button already does something in the game, so pick ones you can spare." : "Keyboard on the left, controller on the right. Every controller button already does something in the game.");
+            p.Section("Menu");
+            p.BindHeader();
+            p.Binds(menuKey, menuPad);
+            if (DevConsole.KeyPref != null) p.Binds(DevConsole.KeyPref, null);
+            foreach (var entry in ModLoader.Entries)
+            {
+                if (!entry.Enabled) continue;
+                keyRows.Clear();
+                padRows.Clear();
+                foreach (var pref in entry.Mod.Prefs.Items)
+                {
+                    if (pref.Kind == PrefKind.Keybind) keyRows.Add((Pref<Key>)pref);
+                    else if (pref.Kind == PrefKind.PadBind) padRows.Add((Pref<PadButton>)pref);
+                }
+                if (keyRows.Count + padRows.Count == 0) continue;
+                p.Section(KeyGroup(entry));
+                foreach (var key in keyRows)
+                {
+                    var match = padRows.FindIndex(b => b.Label == key.Label);
+                    p.Binds(key, match < 0 ? null : padRows[match]);
+                    if (match >= 0) padRows.RemoveAt(match);
+                }
+                foreach (var pad in padRows) p.Binds(null, pad);
+            }
         }
 
         private static void DrawMods(Page p)
@@ -1357,7 +1473,7 @@ namespace MoreSledders
             p.Toggle(ModLoader.HotReload);
 
             p.Section("Installed", external.Count == 0 ? "none yet" : Number(external.Count));
-            if (external.Count == 0) p.Note("Drop a mod .dll into MoreSledders/Mods. It loads without restarting the game. See ExampleMod in the MoreSledders folder for a template.");
+            if (external.Count == 0) p.Note("Drop a mod .dll into MoreSledders/Mods. It loads without restarting the game. ExampleMod in the MoreSledders folder is a template.");
             foreach (var entry in external) DrawModEntry(p, entry);
 
             p.Section("Built in");
@@ -1485,35 +1601,33 @@ namespace MoreSledders
 
         private static void DrawSettings(Page p)
         {
+            if (p.Link("Keys and buttons", "change what each key does")) OpenSub(SubKeys);
+            if (p.Link("Frame rate and graphics", null)) OpenSub("tab:mod:Performance");
+            if (p.Link("Favourites wheel", Wheel.Count)) OpenSub(SubPins);
+            if (p.Link("Game controls", "what Sledders uses already")) OpenSub(SubControls);
+            if (p.Link("Mods", null)) OpenSub("tab:sys:mods");
+            if (p.Link("Console", null)) OpenSub("tab:sys:console");
+            if (p.Link("Developer", null)) OpenSub("tab:mod:Developer");
+
             p.Section("Updates");
             var waiting = Updater.Now == Updater.State.Offered || Updater.Now == Updater.State.Failed;
             if (p.Action(Updater.RowLabel, waiting ? ButtonKind.Primary : ButtonKind.Normal, Updater.RowValue, false)) Updater.Press();
             p.Toggle(Updater.AtStart);
-            if (p.Link("What's new", null, "What changed in each version")) OpenSub(SubNews);
+            if (Counter.On) p.Toggle(Counter.Allowed);
+            if (p.Link("What's new", null)) OpenSub(SubNews);
 
-            p.Section("Opening the menu");
-            p.Keybind(menuKey);
-            p.PadBind(menuPad);
-            p.Toggle(stickCombo);
-            p.Toggle(wheelHold);
-            if (DevConsole.KeyPref != null) p.Keybind(DevConsole.KeyPref);
-
-            p.Section("Look");
+            p.Section("This menu");
             p.Choice(side);
             p.Slider(uiScale, "x");
             p.Choice(accent);
             p.Choice(fontName);
-            p.Choice(readouts);
-
-            p.Section("Controller");
+            p.Toggle(stickCombo);
+            p.Toggle(wheelHold);
             p.Toggle(blockInput);
+
+            p.Section("While riding");
+            p.Choice(readouts);
             if (Rumble.Allow != null) p.Toggle(Rumble.Allow);
-
-            p.Section("Favourites wheel");
-            if (p.Link("Pinned", Wheel.Count, "See, reorder and unpin what is on the wheel")) OpenSub(SubPins);
-
-            p.Section("Game controls");
-            if (p.Link("Controls", null, "What the game already uses on the pad and keyboard, and which keys are free")) OpenSub(SubControls);
 
             if (Compat.Gaps.Count > 0)
             {
@@ -1544,14 +1658,12 @@ namespace MoreSledders
                 Toasts.Show("Could not save the backup, so nothing was reset. The console has the reason.", Toasts.Kind.Error);
                 return;
             }
-            changedKey = null;
-            Toasts.Show("Everything is back to default. Settings has an undo", Toasts.Kind.Good);
+            Toasts.Show("Everything is back to default. Setup has an undo", Toasts.Kind.Good);
         }
 
         private static void UndoReset()
         {
             var done = ConCommands.UndoReset();
-            changedKey = null;
             Toasts.Show(done ? "Your settings from before the reset are back" : "Could not undo the reset. The console has the reason", done ? Toasts.Kind.Good : Toasts.Kind.Error);
         }
     }

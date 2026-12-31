@@ -104,6 +104,18 @@ namespace MoreSledders
             Cap(r, Label(button), color);
         }
 
+        internal static void Bare(PadButton button, Rect r, Color color)
+        {
+            if (Shaped(button)) Glyph(button, r, color);
+            else Draw.Text(r, Label(button), 16, color, Anchor.Center);
+        }
+
+        private static bool Shaped(PadButton button)
+        {
+            return button == PadButton.Cross || button == PadButton.Circle || button == PadButton.Square || button == PadButton.Triangle
+                || button == PadButton.DpadLeft || button == PadButton.DpadRight || button == PadButton.DpadUp || button == PadButton.DpadDown;
+        }
+
         internal static float CapWidth(string text)
         {
             return Mathf.Max(Draw.S(26), Draw.Width(text, 15, true) + Draw.S(14));
@@ -259,6 +271,10 @@ namespace MoreSledders
                     };
                 case "search":
                     return p => Mathf.Min(Ring(p, V(27, 27), 15f, 6f), Seg(p, V(38, 38), V(53, 53), 7f));
+                case "left":
+                    return p => Mathf.Min(Seg(p, V(41, 10), V(22, 32), t), Seg(p, V(22, 32), V(41, 54), t));
+                case "right":
+                    return p => Mathf.Min(Seg(p, V(23, 10), V(42, 32), t), Seg(p, V(42, 32), V(23, 54), t));
                 case "close":
                     return p => Mathf.Min(Seg(p, V(18, 18), V(46, 46), 5f), Seg(p, V(46, 18), V(18, 46), 5f));
                 default:

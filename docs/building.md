@@ -66,6 +66,7 @@ It also takes a friend code or a 17 digit Steam ID. `src/Offend.cs` is the part 
 | `lib` | Harmony 2.9.0, Mono.Cecil 0.10.4, MonoMod 22.1.29 |
 | `lib/doorstop` | The 64-bit `winhttp.dll` from Doorstop 4.5.0 and the config it starts with |
 | `lib/licences` | Licences of everything in `lib`. They are copied into the build |
+| `skies` | Sky photos, built into the DLL |
 | `melon` | The small MelonLoader mod that starts More Sledders |
 | `examples` | A small mod to copy from |
 
@@ -73,7 +74,7 @@ It also takes a friend code or a 17 digit Steam ID. `src/Offend.cs` is the part 
 
 ## After a game update
 
-The game's code is scrambled with Beebyte, so the names it uses only fit one version of it, Steam build 27505697 right now. They are checked at startup against the list in `src/Game/GameNames.cs`. What is missing goes in the log as `Game version` and shows in Settings under "Off in this version of Sledders".
+The game's code is scrambled with Beebyte, so the names it uses only fit one version of it, Steam build 27505697 right now. They are checked at startup against the list in `src/Game/GameNames.cs`. What is missing goes in the log as `Game version` and shows in Setup under "Off in this version of Sledders".
 
 ## Files it makes in the game folder
 

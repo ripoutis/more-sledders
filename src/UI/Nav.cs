@@ -11,7 +11,7 @@ namespace MoreSledders
         internal static int Steps = 1;
         internal static bool HoldInput;
         internal static bool MouseLive;
-        internal static bool HidePlate;
+        internal static float Jump = float.NaN;
         internal static bool HorizontalUsed;
         internal static Rect FocusRect;
         internal static bool HasFocusRect;
@@ -29,6 +29,8 @@ namespace MoreSledders
         private static string plateKey;
         private static int plateFrame = -1;
         private static bool snap;
+        private static float[] headings = new float[32];
+        private static int headingCount;
 
         public static bool On { get { return Menu.IsOpen; } }
 
@@ -37,6 +39,34 @@ namespace MoreSledders
             Count = 0;
             HasFocusRect = false;
             HorizontalUsed = false;
+            headingCount = 0;
+        }
+
+        internal static bool HasSections { get { return headingCount > 1; } }
+
+        internal static void Heading(float y)
+        {
+            if (headingCount >= headings.Length) System.Array.Resize(ref headings, headings.Length * 2);
+            headings[headingCount++] = y;
+        }
+
+        private static int After(float y)
+        {
+            for (int i = 0; i < Count; i++)
+                if (rects[i].y >= y) return i;
+            return -1;
+        }
+
+        private static int Section(Rect cur, int dir)
+        {
+            for (int i = dir > 0 ? 0 : headingCount - 1; i >= 0 && i < headingCount; i += dir)
+            {
+                var first = After(headings[i]);
+                if (first < 0 || (rects[first].y - cur.y) * dir <= 1f) continue;
+                Jump = headings[i];
+                return first;
+            }
+            return dir > 0 ? Count - 1 : 0;
         }
 
         internal static void BeginPage(string key, float height, float scrolled)
@@ -62,7 +92,7 @@ namespace MoreSledders
                 plateKey = key;
                 snap = true;
             }
-            if (snap || !hasTarget || HidePlate || !Menu.IsOpen) return;
+            if (snap || !hasTarget || !Menu.IsOpen) return;
             if (Event.current.type == EventType.Repaint && plateFrame != Time.frameCount)
             {
                 plateFrame = Time.frameCount;
@@ -72,7 +102,6 @@ namespace MoreSledders
             }
             PlateView = new Rect(plate.x, plate.y - scroll, plate.width, plate.height);
             PlateShown = true;
-            Draw.Plate(PlateView, Theme.Accent);
         }
 
         internal static float Lit(Rect r)
@@ -145,6 +174,7 @@ namespace MoreSledders
             if (Event.current.type != EventType.Repaint) return;
             Edge = 0;
             Moved = false;
+            Jump = float.NaN;
             if (Count > 0)
             {
                 Focus = Mathf.Clamp(Focus, 0, Count - 1);
@@ -153,8 +183,8 @@ namespace MoreSledders
                 if (Down) Focus = Vertical(cur, 1);
                 else if (Up) Focus = Vertical(cur, -1);
                 else if ((Left || Right) && !HorizontalUsed) Focus = Sideways(cur, Right ? 1 : -1);
-                if (PageDown) Focus = Paged(cur, 1);
-                else if (PageUp) Focus = Paged(cur, -1);
+                if (PageDown) Focus = headingCount > 1 ? Section(cur, 1) : Paged(cur, 1);
+                else if (PageUp) Focus = headingCount > 1 ? Section(cur, -1) : Paged(cur, -1);
                 Moved = Focus != before;
                 if (!Moved) Edge = Bump();
                 var r = rects[Focus];

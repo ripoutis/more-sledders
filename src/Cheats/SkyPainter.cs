@@ -32,6 +32,7 @@ namespace MoreSledders
 
         public static Color FogColor(string theme)
         {
+            if (SkyPhotos.Has(theme)) return SkyPhotos.Horizon(theme);
             var p = Get(theme);
             return Color.Lerp(p.Horizon, p.Ground, 0.35f);
         }

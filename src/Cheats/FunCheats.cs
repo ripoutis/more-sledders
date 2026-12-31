@@ -879,9 +879,7 @@ namespace MoreSledders
 
         public override void OnMenu(Page p)
         {
-            p.Note("Everything here moves only your own sled. Other riders see your sled move but are never moved themselves. Tags only show on your screen. Slow motion slows your game, not theirs. Never bail on the Sled page keeps you on through the landings.");
-
-            p.Section("Launch");
+            p.Section("Flips and launches", "only your own sled moves");
             var act = p.ButtonGrid(3, new[] { "Yeet", "Missile at nearest", "Missile to marker", "Backflip", "Frontflip", "Barrel roll", "360 spin", "Freeze in place" },
                 new[] { Bind(yeetKey, yeetPad), Bind(missileKey, missilePad), Bind(markerKey, null), Bind(backflipKey, backflipPad), Bind(frontflipKey, null), Bind(rollKey, rollPad), Bind(spinKey, null), pinned.Count > 0 ? "frozen" : Bind(freezeKey, freezePad) });
             if (act >= 0 && !Game.HasSled) Toasts.Show("Get on a sled first", Toasts.Kind.Error);
@@ -920,7 +918,7 @@ namespace MoreSledders
             }
 
             p.Section("Physics");
-            p.Toggle(beyblade);
+            p.Toggle(beyblade, Bind(beybladeKey, beybladePad));
             p.Slider(spinRate, " rev/s");
             p.Toggle(bouncy);
             p.Slider(bounciness, "x");

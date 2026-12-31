@@ -68,6 +68,7 @@ namespace MoreSledders
             if (Halted()) return;
             Run("the startup commands", ConCommands.Startup);
             Run("looking for updates", Updater.Begin);
+            Run("the player count", Counter.Begin);
             var open = Keys.Name(Menu.MenuKey);
             if (Menu.OpenHint != open) open += " or " + Menu.OpenHint;
             Log.Info("Loader", "Ready. " + ModLoader.Entries.Count + " mods. Press " + open + " for the menu, " + Keys.Name(DevConsole.ConsoleKey) + " for the console.");
@@ -75,7 +76,7 @@ namespace MoreSledders
             if (Boot.Notice != null) Toasts.Show(Boot.Notice, Toasts.Kind.Error);
             if (Prefs.Damaged.Count > 0) Toasts.Show("Some saved settings in " + string.Join(", ", Prefs.Damaged.ToArray()) + " could not be read and are back to default. The old files stay in the settings folder", Toasts.Kind.Error);
             if (broken.Count > 0) Toasts.Show("Could not start " + string.Join(", ", broken.ToArray()) + ". The console says why", Toasts.Kind.Error);
-            else if (Compat.Gaps.Count > 0) Toasts.Show("Sledders has changed and some features are off. Settings lists them", Toasts.Kind.Error);
+            else if (Compat.Gaps.Count > 0) Toasts.Show("Sledders has changed and some features are off. Setup lists them", Toasts.Kind.Error);
         }
 
         internal void Unload()
