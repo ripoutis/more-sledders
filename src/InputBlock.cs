@@ -135,7 +135,7 @@ namespace MoreSledders
             {
                 if (warned) return;
                 warned = true;
-                Log.Warn("Input", "Could not pause the game's controls: " + e);
+                Log.Warn("Input", "Couldn't pause the game's controls: " + e);
             }
         }
 

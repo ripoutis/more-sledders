@@ -53,7 +53,7 @@ namespace MoreSledders
 
         internal static void Init(Prefs prefs, bool usedBefore)
         {
-            AtStart = prefs.Toggle("updates", true, "Update by itself", "Looks for a newer version when the game starts and downloads it. You get it the next time you start Sledders.");
+            AtStart = prefs.Toggle("updates", true, "Update by itself", "Checks for a new version when you start the game and downloads it. You get it the next time you start Sledders.");
             lastVersion = prefs.Hidden("version", "");
             JustUpdated = lastVersion.Value != Boot.Version && (lastVersion.Value.Length > 0 || usedBefore);
             lastVersion.Value = Boot.Version;
@@ -92,7 +92,7 @@ namespace MoreSledders
                     case State.Offered: return "More Sledders " + Offer + " is out";
                     case State.Fetching: return percentText;
                     case State.Restart: return Offer + " is ready. Restart Sledders to use it";
-                    case State.Failed: return Offer + " could not be installed";
+                    case State.Failed: return Offer + " couldn't be installed";
                 }
                 return JustUpdated ? "You now have More Sledders " + Boot.Version : null;
             }
@@ -161,8 +161,8 @@ namespace MoreSledders
                 Now = State.Idle;
                 if (request.result != UnityWebRequest.Result.Success)
                 {
-                    Log.Info("Updates", "GitHub did not answer: " + request.error);
-                    if (asked) Toasts.Show(request.responseCode == 403 || request.responseCode == 429 ? "GitHub gets too many questions from your network right now. Try again in an hour" : "Could not reach GitHub. Check your internet connection", Toasts.Kind.Error);
+                    Log.Info("Updates", "GitHub didn't answer: " + request.error);
+                    if (asked) Toasts.Show(request.responseCode == 403 || request.responseCode == 429 ? "Your network asked GitHub too many times. Try again in an hour" : "Can't reach GitHub. Check your internet", Toasts.Kind.Error);
                     yield break;
                 }
                 try
@@ -172,8 +172,8 @@ namespace MoreSledders
                 catch (Exception e)
                 {
                     newer.Clear();
-                    Log.Warn("Updates", "GitHub's answer could not be read: " + e);
-                    if (asked) Toasts.Show("GitHub's answer could not be read. The console has the reason", Toasts.Kind.Error);
+                    Log.Warn("Updates", "GitHub's answer couldn't be read: " + e);
+                    if (asked) Toasts.Show("GitHub sent back garbage. Check the console", Toasts.Kind.Error);
                     yield break;
                 }
             }
@@ -232,13 +232,13 @@ namespace MoreSledders
                 }
                 if (request.result != UnityWebRequest.Result.Success)
                 {
-                    Fail(release, "The download stopped: " + request.error, "Could not download " + release.Name + ". Check your internet connection");
+                    Fail(release, "The download stopped: " + request.error, "You can't download " + release.Name + ". Check your internet");
                     yield break;
                 }
                 var data = request.downloadHandler.data;
                 if (!string.Equals(Digest(data), release.Digest, StringComparison.OrdinalIgnoreCase))
                 {
-                    Fail(release, "The file is not the one GitHub describes. Got " + Digest(data) + ", wanted " + release.Digest, "The download arrived damaged, so nothing was changed");
+                    Fail(release, "The file isn't the one GitHub describes. Got " + Digest(data) + ", wanted " + release.Digest, "The download was broken. Nothing changed, try again");
                     yield break;
                 }
                 try
@@ -247,12 +247,12 @@ namespace MoreSledders
                 }
                 catch (UnauthorizedAccessException e)
                 {
-                    Fail(release, e.ToString(), "Sledders may not write to its own folder. Run the install command instead");
+                    Fail(release, e.ToString(), "You can't update from here, the Sledders folder is locked. Run the install command instead");
                     yield break;
                 }
                 catch (Exception e)
                 {
-                    Fail(release, e.ToString(), release.Name + " could not be installed, so " + Boot.Version + " stays. The console has the reason");
+                    Fail(release, e.ToString(), release.Name + " didn't install, so " + Boot.Version + " stays. Check the console");
                     yield break;
                 }
             }
@@ -272,7 +272,7 @@ namespace MoreSledders
         {
             Now = State.Failed;
             percentText = null;
-            Log.Error("Updates", release.Name + " was not installed. " + reason);
+            Log.Error("Updates", release.Name + " wasn't installed. " + reason);
             Toasts.Show(say, Toasts.Kind.Error);
         }
 
@@ -406,6 +406,7 @@ namespace MoreSledders
             {
                 var text = line.Trim();
                 if (text.StartsWith("- ")) release.Changes.Add(text.Substring(2));
+                else if (text.Length > 0 && !text.StartsWith("[")) release.Changes.Add(text);
             }
         }
     }

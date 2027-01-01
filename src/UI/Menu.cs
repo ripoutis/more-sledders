@@ -123,14 +123,14 @@ namespace MoreSledders
             prefs = new Prefs("Menu");
             menuKey = prefs.Keybind("menu_key", Key.Insert, "Menu key", "Opens and closes this menu. Hold it for the favourites wheel.");
             menuPad = prefs.PadBind("menu_pad", PadButton.Touchpad, "Menu button", "Touchpad click on a PS4 pad. Hold it for the favourites wheel.");
-            stickCombo = prefs.Toggle("stick_combo", true, "L3 + R3 also opens the menu", "Works on any controller, even through Steam Input");
-            wheelHold = prefs.Toggle("wheel", true, "Hold for the favourites wheel", "Hold the menu button or key for a moment to use a pinned toggle or action without opening the menu. Off opens the menu as soon as you press it.");
+            stickCombo = prefs.Toggle("stick_combo", true, "L3 + R3 also opens the menu", "Works on any controller, even when Steam Input hides the touchpad");
+            wheelHold = prefs.Toggle("wheel", true, "Hold for the favourites wheel", "Hold the menu key for a moment and you can use your pinned stuff without opening the menu. Turn it off if you don't want the wheel.");
             side = prefs.Choice("side", "Left", sides, "Menu side", "The edge the menu slides in from");
             uiScale = prefs.Slider("scale", 1f, 0.7f, 1.6f, "Menu size", "0.00");
             accent = prefs.Choice("accent_color", "Yellow", Theme.AccentNames, "Accent", "Yellow is the game's own");
             fontName = prefs.OpenChoice("font", "Auto", Fonts.Names(), "Font", "Auto uses the game's own Jura and Fira Sans");
-            readouts = prefs.Choice("readouts", "Bottom left", Hud.SpotNames, "Where the readouts sit", "Speed, frame rate and position. They move out of the way of the game's own minimap, gauges and prompts.");
-            blockInput = prefs.Toggle("block_input", true, "Pause game controls in the menu", "Your sled ignores keys, mouse and pad while the menu is open");
+            readouts = prefs.Choice("readouts", "Bottom left", Hud.SpotNames, "Where the readouts sit", "Speed, fps and position. They move out of the way when the game needs the space.");
+            blockInput = prefs.Toggle("block_input", true, "Pause game controls in the menu", "So you don't drive off a cliff while you're in here");
             lastTab = prefs.Hidden("tab", "");
             Updater.Init(prefs, lastTab.Value.Length > 0);
             Counter.Init(prefs);
@@ -845,7 +845,7 @@ namespace MoreSledders
             var tab = FindTab(pin.Tab);
             if (tab == null || tab.Draw == null || tab.Raw != null)
             {
-                Toasts.Show(pin.Label + " is not available right now", Toasts.Kind.Error);
+                Toasts.Show(pin.Label + " isn't available right now", Toasts.Kind.Error);
                 return;
             }
             if (tab.Entry != null && !tab.Entry.Enabled)
@@ -861,7 +861,7 @@ namespace MoreSledders
                 page.BeginInvoke(tab.Key, w, pin.Label, pin.Section, pin.Index);
                 Invoke(tab);
             }
-            if (!page.Invoked) Toasts.Show("Could not find " + pin.Label + " in " + tab.Title + " right now", Toasts.Kind.Error);
+            if (!page.Invoked) Toasts.Show("You can't use " + pin.Label + " in " + tab.Title + " right now", Toasts.Kind.Error);
         }
 
         private static void Invoke(Tab tab)
@@ -1267,7 +1267,7 @@ namespace MoreSledders
             var n = Prefs.ResetSome(changedHere);
             if (n < 0)
             {
-                Toasts.Show("Could not save a backup, so nothing was reset. The console has the reason.", Toasts.Kind.Error);
+                Toasts.Show("You can't reset right now, the backup won't save. Check the console.", Toasts.Kind.Error);
                 return;
             }
             Toasts.Show(tab.Title + ": " + (n == 1 ? "1 setting" : n + " settings") + " back to default. Setup has an undo", Toasts.Kind.Good);
@@ -1300,7 +1300,7 @@ namespace MoreSledders
             if (e.type == EventType.Repaint) lastMatches = page.Matches;
             if (query.Length == 0 || page.Matches > 0) return;
             var r = new Rect(0f, Draw.S(40), w, Draw.S(26));
-            Draw.Text(r, "Nothing matches \"" + query + "\"", 17, Theme.Soft, Anchor.Center);
+            Draw.Text(r, "Nothing called \"" + query + "\"", 17, Theme.Soft, Anchor.Center);
             Draw.Text(new Rect(r.x, r.yMax + Draw.S(4), r.width, Draw.S(22)), "Try a shorter word, like fly, sky or key", 15, Theme.Muted, Anchor.Center);
         }
 
@@ -1431,7 +1431,7 @@ namespace MoreSledders
 
         private static void DrawKeys(Page p)
         {
-            p.Note(Pad.Active ? "Every controller button already does something in the game, so pick ones you can spare." : "Keyboard on the left, controller on the right. Every controller button already does something in the game.");
+            p.Note(Pad.Active ? "The game already uses every controller button, so pick ones you don't need." : "Keyboard on the left, controller on the right. The game already uses every controller button, so pick ones you don't need.");
             p.Section("Menu");
             p.BindHeader();
             p.Binds(menuKey, menuPad);
@@ -1473,7 +1473,7 @@ namespace MoreSledders
             p.Toggle(ModLoader.HotReload);
 
             p.Section("Installed", external.Count == 0 ? "none yet" : Number(external.Count));
-            if (external.Count == 0) p.Note("Drop a mod .dll into MoreSledders/Mods. It loads without restarting the game. ExampleMod in the MoreSledders folder is a template.");
+            if (external.Count == 0) p.Note("Drop a mod .dll into MoreSledders/Mods and it loads right away, no restart. If you want to make one, start from ExampleMod in the MoreSledders folder.");
             foreach (var entry in external) DrawModEntry(p, entry);
 
             p.Section("Built in");
@@ -1498,7 +1498,7 @@ namespace MoreSledders
             controlsView = p.Choice("Show", controlsView, views);
             if (GameBinds.Assets == 0)
             {
-                p.Note("The game's controls have not loaded yet. Open this again once you are past the title screen.");
+                p.Note("The game hasn't loaded its controls yet. Come back once you're past the title screen.");
                 return;
             }
             if (controlRowsView != controlsView || Time.unscaledTime - controlRowsAt > 2f) BuildControls();
@@ -1535,7 +1535,7 @@ namespace MoreSledders
                 foreach (var row in GameBinds.Table(false)) controlRows.Add(new KeyValuePair<string, string>(KeyLabel(row.Key), row.Value));
                 return;
             }
-            controlNote = "These keys do nothing in Sledders, so binding them never clashes with the game.";
+            controlNote = "Sledders doesn't use these keys, so you can bind whatever you want to them.";
             var keys = GameBinds.FreeKeys();
             var named = new[] { "Letters", "Number row", "Function keys", "Numpad", "Other" };
             var groupsOf = new List<string>[named.Length];
@@ -1563,7 +1563,7 @@ namespace MoreSledders
         {
             if (Wheel.Pins.Count == 0)
             {
-                p.Note("Nothing pinned yet. Press Triangle, or P on a keyboard, on any toggle or action in the menu to put it on the wheel. It holds 8.");
+                p.Note("You haven't pinned anything yet. Press Triangle, or P on a keyboard, on any toggle or action and it goes on the wheel. It fits 8.");
                 return;
             }
             p.Section("On the wheel", "the first one sits at the top, the rest go clockwise");
@@ -1590,7 +1590,7 @@ namespace MoreSledders
             Updater.ReadChanges();
             foreach (var release in Updater.Newer) DrawRelease(p, release, "not installed yet");
             foreach (var release in Updater.Installed) DrawRelease(p, release, release.Date);
-            if (Updater.Newer.Count + Updater.Installed.Count == 0) p.Note("CHANGELOG.md is missing from the MoreSledders folder.");
+            if (Updater.Newer.Count + Updater.Installed.Count == 0) p.Note("CHANGELOG.md is gone from your MoreSledders folder, so there's nothing to show here.");
         }
 
         private static void DrawRelease(Page p, Updater.Release release, string note)
@@ -1641,7 +1641,7 @@ namespace MoreSledders
 
             p.Section("Reset");
             var idle = Pad.Active ? "Hold Cross" : "Hold Enter or mouse";
-            if (p.Hold("Reset everything", idle, 1.5f, "Every setting in every tab goes back to default. Your menu key, menu button and console key stay.")) ResetEverything();
+            if (p.Hold("Reset everything", idle, 1.5f, "Puts every setting in every tab back to default. Your menu and console keys stay.")) ResetEverything();
             if (Prefs.CanUndo && p.Button("Undo the last reset")) UndoReset();
         }
 
@@ -1655,7 +1655,7 @@ namespace MoreSledders
             var path = Prefs.ResetEverything();
             if (path == null)
             {
-                Toasts.Show("Could not save the backup, so nothing was reset. The console has the reason.", Toasts.Kind.Error);
+                Toasts.Show("You can't reset right now, the backup won't save. Check the console.", Toasts.Kind.Error);
                 return;
             }
             Toasts.Show("Everything is back to default. Setup has an undo", Toasts.Kind.Good);
@@ -1664,7 +1664,7 @@ namespace MoreSledders
         private static void UndoReset()
         {
             var done = ConCommands.UndoReset();
-            Toasts.Show(done ? "Your settings from before the reset are back" : "Could not undo the reset. The console has the reason", done ? Toasts.Kind.Good : Toasts.Kind.Error);
+            Toasts.Show(done ? "Your settings from before the reset are back" : "You can't undo that reset. Check the console", done ? Toasts.Kind.Good : Toasts.Kind.Error);
         }
     }
 }

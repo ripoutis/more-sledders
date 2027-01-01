@@ -48,7 +48,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Binds", "Could not read game bindings: " + e.Message);
+                Log.Warn("Binds", "Couldn't read game bindings: " + e.Message);
             }
         }
 

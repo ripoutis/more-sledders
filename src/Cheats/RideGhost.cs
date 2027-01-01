@@ -385,7 +385,7 @@ namespace MoreSledders
             resultDelta = t - old;
             resultClock = RideHud.Clock(t, true);
             resultDeltaText = resultHasDelta ? RideHud.Delta(resultDelta) : null;
-            resultSub = helped ? "Boosted, so it is not a record"
+            resultSub = helped ? "Boosted, so it isn't a record"
                 : !resultHasDelta ? "First time on " + Route.Name
                 : better ? "New best on " + Route.Name
                 : "Best " + RideHud.Clock(old, true);
@@ -656,7 +656,7 @@ namespace MoreSledders
                 DestroyModel();
                 failedFor = sled;
                 modelSeeThrough = see;
-                Log.Warn("Ride", "Could not build the ghost: " + e.Message);
+                Log.Warn("Ride", "Couldn't build the ghost: " + e.Message);
                 return false;
             }
         }
@@ -814,7 +814,7 @@ namespace MoreSledders
             if (!Load(r))
             {
                 Clear();
-                Toasts.Show("Could not read " + r.Name, Toasts.Kind.Error);
+                Toasts.Show("You can't ride this route, the file is broken: " + r.Name, Toasts.Kind.Error);
                 return;
             }
             Route = r;
@@ -840,7 +840,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Toasts.Show("Could not delete " + r.Name, Toasts.Kind.Error);
+                Toasts.Show("You can't delete " + r.Name, Toasts.Kind.Error);
                 Log.Warn("Ride", "Delete failed: " + e.Message);
                 return;
             }
@@ -887,7 +887,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Toasts.Show("Could not rename " + r.Name, Toasts.Kind.Error);
+                Toasts.Show("You can't rename " + r.Name, Toasts.Kind.Error);
                 Log.Warn("Ride", "Rename failed: " + e.Message);
                 return false;
             }
@@ -937,7 +937,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Ride", "Could not list routes: " + e.Message);
+                Log.Warn("Ride", "Couldn't list routes: " + e.Message);
             }
             routes.Sort((a, b) => Natural(a.Name, b.Name));
             return routes;
@@ -988,7 +988,7 @@ namespace MoreSledders
             catch (Exception e)
             {
                 bestCount = 0;
-                Log.Warn("Ride", "Could not read " + r.File + ": " + e.Message);
+                Log.Warn("Ride", "Couldn't read " + r.File + ": " + e.Message);
                 return false;
             }
         }
@@ -1023,8 +1023,8 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Toasts.Show("Could not save " + r.Name, Toasts.Kind.Error);
-                Log.Warn("Ride", "Could not save ghost: " + e.Message);
+                Toasts.Show("You can't save " + r.Name, Toasts.Kind.Error);
+                Log.Warn("Ride", "Couldn't save ghost: " + e.Message);
                 return false;
             }
         }

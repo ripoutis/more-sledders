@@ -10,11 +10,11 @@ namespace MoreSledders
         internal static readonly string[] Names = { "Earth", "Moon", "Mars", "Jupiter", "Zero-G" };
         internal static readonly string[] Blurbs =
         {
-            "The game's own gravity and air.",
-            "Moon gravity and no air. Long floaty jumps.",
-            "Mars gravity and thin air.",
-            "Jupiter gravity and thick air. Jumps barely leave the ground.",
-            "No gravity and no air. One bump and you drift off."
+            "Normal gravity, normal air.",
+            "Moon gravity, no air. You'll be in the air for a while.",
+            "Mars gravity, thin air. Bigger jumps, but you still come down.",
+            "Jupiter gravity, thick air. You'll barely get off the ground.",
+            "No gravity, no air. Hit one bump and you're gone."
         };
         private static readonly float[] gravity = { 9.81f, 1.62f, 3.71f, 24.79f, 0f };
         private static readonly float[] air = { 1f, 0f, 0.1f, 2.5f, 0f };

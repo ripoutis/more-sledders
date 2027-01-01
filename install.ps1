@@ -16,7 +16,7 @@ param([string]$Action)
     function Find-Game {
         if ($env:SLEDDERS_DIR) {
             if (Test-Path -LiteralPath (Join-Path $env:SLEDDERS_DIR 'Sledders.exe')) { return (Resolve-Path -LiteralPath $env:SLEDDERS_DIR).ProviderPath }
-            Stop-Here "Sledders.exe is not in $env:SLEDDERS_DIR."
+            Stop-Here "Sledders.exe isn't in $env:SLEDDERS_DIR."
         }
         $places = @(
             (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
@@ -37,7 +37,7 @@ param([string]$Action)
                 if (Test-Path -LiteralPath (Join-Path $game 'Sledders.exe')) { return (Resolve-Path -LiteralPath $game).ProviderPath }
             }
         }
-        Stop-Here 'Sledders was not found in your Steam libraries. Install it from Steam first, then run this again.'
+        Stop-Here "Sledders isn't in your Steam libraries. Install it from Steam first, then run this again."
     }
 
     function Test-Contains([string]$file, [string]$text) {
@@ -73,8 +73,8 @@ param([string]$Action)
 
     function Install-Mod {
         $found = Get-Loader
-        if ($found -eq 'other') { Stop-Here "Another mod loader is installed: doorstop_config.ini in the game folder starts $(Get-Target). Nothing was changed. Remove that loader first if you want More Sledders instead." }
-        if ($found -eq 'unknown') { Stop-Here "There is already a winhttp.dll in $game that belongs to something else. Nothing was changed." }
+        if ($found -eq 'other') { Stop-Here "You already have another mod loader: doorstop_config.ini in the game folder starts $(Get-Target). Nothing was changed. Remove that one first if you want More Sledders instead." }
+        if ($found -eq 'unknown') { Stop-Here "There is already a winhttp.dll in $game from something else. Nothing was changed." }
         Test-Closed
         $before = Get-Installed
         $work = Join-Path ([IO.Path]::GetTempPath()) ('MoreSledders-' + [Guid]::NewGuid().ToString('N'))
@@ -84,9 +84,9 @@ param([string]$Action)
             $zip = Join-Path $work 'package.zip'
             Write-Host 'Downloading More Sledders'
             try { Invoke-WebRequest -Uri $package -OutFile $zip -UseBasicParsing }
-            catch { Stop-Here "The download did not work. Check your internet connection and run this again.`n$($_.Exception.Message)" }
+            catch { Stop-Here "The download didn't work. Check your internet and run this again.`n$($_.Exception.Message)" }
             try { Expand-Archive -LiteralPath $zip -DestinationPath $work | Out-Null }
-            catch { Stop-Here 'The download arrived damaged. Run this again.' }
+            catch { Stop-Here 'The download was broken. Run this again.' }
             $version = [IO.File]::ReadAllText((Join-Path $work 'MoreSledders\version.txt')).Trim()
 
             $copies = New-Object System.Collections.Generic.List[object]
@@ -109,7 +109,7 @@ param([string]$Action)
                 foreach ($copy in $copies) { Move-Item -LiteralPath ($copy[1] + '.new') -Destination $copy[1] -Force }
             }
             catch [UnauthorizedAccessException] {
-                Stop-Here "Windows does not let this window write to $game. Right-click the Start button, open Terminal (Admin) or PowerShell (Admin), and run the command there."
+                Stop-Here "Windows won't let this window write to $game. Right-click the Start button, open Terminal (Admin) or PowerShell (Admin), and run the command there."
             }
         }
         finally {
@@ -121,15 +121,15 @@ param([string]$Action)
         foreach ($copy in $copies) {
             if (-not (Test-Path -LiteralPath $copy[1])) { Stop-Here "$(Split-Path -Leaf $copy[1]) disappeared right after it was copied. Your antivirus most likely took it. Allow it there and run this again." }
         }
-        if ($before -eq $version) { Write-Host "You already had $version, so it was installed again. Your settings are untouched." }
-        elseif ($before) { Write-Host "More Sledders is now $version, it was $before. Your settings are untouched." }
+        if ($before -eq $version) { Write-Host "You already had $version, so it got installed again. Your settings are still there." }
+        elseif ($before) { Write-Host "More Sledders is now $version, it was $before. Your settings are still there." }
         else { Write-Host "Installed More Sledders $version in $game." }
         if ($found -eq 'MelonLoader') { Write-Host 'It runs through the MelonLoader you already have.' }
         Write-Host 'Start Sledders and press Insert.'
     }
 
     function Remove-Mod {
-        if (-not (Get-Installed) -and -not (Test-Path -LiteralPath $starter)) { Stop-Here "More Sledders is not installed in $game." }
+        if (-not (Get-Installed) -and -not (Test-Path -LiteralPath $starter)) { Stop-Here "More Sledders isn't installed in $game." }
         Test-Closed
         $old = @($starter)
         if ((Get-Loader) -eq 'ours') { $old += $dll, $cfg }

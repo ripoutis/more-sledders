@@ -24,7 +24,7 @@ short() { echo "${1/#"$HOME"/\~}"; }
 
 find_game() {
   if [ -n "${SLEDDERS_DIR:-}" ]; then
-    [ -f "$SLEDDERS_DIR/Sledders.exe" ] || stop "Sledders.exe is not in $SLEDDERS_DIR."
+    [ -f "$SLEDDERS_DIR/Sledders.exe" ] || stop "Sledders.exe isn't in $SLEDDERS_DIR."
     game="$(cd "$SLEDDERS_DIR" && pwd)"
     library="$(dirname "$(dirname "$(dirname "$game")")")"
     return
@@ -40,7 +40,7 @@ find_game() {
       [ ! -f "$game/Sledders.exe" ] || return 0
     done < <(echo "$steam"; sed -n -E 's/^[[:space:]]*"path"[[:space:]]*"(.*)".*/\1/p' "$steam/steamapps/libraryfolders.vdf")
   done
-  stop "Sledders was not found in your Steam libraries. Install it from Steam first. If it is somewhere else, set SLEDDERS_DIR to the folder with Sledders.exe."
+  stop "Sledders isn't in your Steam libraries. Install it from Steam first. If it's somewhere else, set SLEDDERS_DIR to the folder with Sledders.exe."
 }
 
 target() {
@@ -94,7 +94,7 @@ proton_busy() {
 closed() {
   [ -z "$(game_pids)" ] || stop "Sledders is running. Close it and run this again."
   proton_busy || return 0
-  echo "Waiting for Proton to finish closing Sledders"
+  echo "Waiting for Proton to close Sledders"
   local i
   for i in {1..40}; do
     sleep 0.5
@@ -122,7 +122,7 @@ leave() {
   [ -z "$work" ] || rm -rf "$work"
   [ ${#staged[@]} -gt 0 ] || return 0
   for file in "${staged[@]}"; do rm -f "$file.new"; done
-  echo "The new files could not be copied to $game. The reason is above. What was there before is untouched." >&2
+  echo "The new files didn't copy to $game. The reason is above. Everything that was there before is still there." >&2
 }
 
 stage() {
@@ -140,16 +140,16 @@ install() {
   local found before version file
   found="$(loader)"
   case "$found" in
-    other) stop "Another mod loader is installed: doorstop_config.ini in the game folder starts $(target). Nothing was changed. Remove that loader first if you want More Sledders instead." ;;
-    unknown) stop "There is already a winhttp.dll in $(short "$game") that belongs to something else. Nothing was changed." ;;
+    other) stop "You already have another mod loader: doorstop_config.ini in the game folder starts $(target). Nothing was changed. Remove that one first if you want More Sledders instead." ;;
+    unknown) stop "There is already a winhttp.dll in $(short "$game") from something else. Nothing was changed." ;;
   esac
   closed
   before="$(installed)"
   trap leave EXIT
   work="$(mktemp -d)"
   echo "Downloading More Sledders"
-  curl -fsSL --retry 2 -o "$work/package.tar.gz" "$package" || stop "The download did not work. Check your internet connection and run this again."
-  tar -xzf "$work/package.tar.gz" -C "$work" 2>/dev/null || stop "The download arrived damaged. Run this again."
+  curl -fsSL --retry 2 -o "$work/package.tar.gz" "$package" || stop "The download didn't work. Check your internet and run this again."
+  tar -xzf "$work/package.tar.gz" -C "$work" 2>/dev/null || stop "The download was broken. Run this again."
   version="$(cat "$work/MoreSledders/version.txt")"
 
   while IFS= read -r file; do stage "$work/MoreSledders/$file" "$mod/$file"; done < <(cd "$work/MoreSledders" && find . -type f -printf '%P\n')
@@ -169,9 +169,9 @@ install() {
   if [ -z "$before" ]; then
     echo "Installed More Sledders $version in $(short "$game")."
   elif [ "$before" = "$version" ]; then
-    echo "You already had $version, so it was installed again. Your settings are untouched."
+    echo "You already had $version, so it got installed again. Your settings are still there."
   else
-    echo "More Sledders is now $version, it was $before. Your settings are untouched."
+    echo "More Sledders is now $version, it was $before. Your settings are still there."
   fi
   if [ "$found" = MelonLoader ]; then
     echo "It runs through the MelonLoader you already have."
@@ -187,7 +187,7 @@ install() {
 }
 
 remove() {
-  [ -n "$(installed)" ] || [ -f "$starter" ] || [ -f "$command" ] || stop "More Sledders is not installed in $(short "$game")."
+  [ -n "$(installed)" ] || [ -f "$starter" ] || [ -f "$command" ] || stop "More Sledders isn't installed in $(short "$game")."
   closed
   case "$(loader)" in
     ours)
@@ -207,7 +207,7 @@ launch() {
   local on=true mode="with More Sledders" log="$mod/Logs/latest.log" start i
   quiet=0
   [ "$1" = modded ] || { on=false; mode="without mods"; }
-  [ "$(loader)" = ours ] || stop "More Sledders is not set up in the game folder. Run the install command again."
+  [ "$(loader)" = ours ] || stop "More Sledders isn't set up in the game folder. Run the install command again."
   if [ -n "$(game_pids)" ]; then
     if grep -qE "^enabled *= *$on" "$cfg"; then
       message "Sledders is already running $mode."
@@ -237,9 +237,9 @@ launch() {
       message "More Sledders is loaded. Press Insert in the game."
       return
     fi
-    ! grep -q 'Stopped while' "$log" || stop "More Sledders could not start. The reason is in $log"
+    ! grep -q 'Stopped while' "$log" || stop "More Sledders couldn't start. The reason is in $log"
   done
-  stop "Sledders started, but More Sledders did not. Run the install command again."
+  stop "Sledders started, but More Sledders didn't. Run the install command again."
 }
 
 main() {

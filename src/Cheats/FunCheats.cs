@@ -89,17 +89,17 @@ namespace MoreSledders
             trickHop = Prefs.Slider("trick_hop", 8f, 0f, 30f, "Trick pop", "0", "Upward kick at the start of a trick. It goes higher by itself when the trick needs more air");
             beyblade = Prefs.Session(Prefs.Toggle("beyblade", false, "Beyblade", "Spins the sled flat while you keep driving"));
             spinRate = Prefs.Slider("spin_rate", 3f, 0.5f, 15f, "Spin speed", "0.0", null);
-            bouncy = Prefs.Toggle("bouncy", false, "Bouncy sled", "Hard hits bounce you back off terrain, trees, rocks and landings");
-            bounciness = Prefs.Slider("bounciness", 0.9f, 0.2f, 3f, "Bounciness", "0.00", "1 is a perfect bounce, above 1 gains speed every hit");
-            bumper = Prefs.Toggle("bumper", false, "Bumper sled", "Ramming another rider launches your sled off them like a pinball. They are not moved");
+            bouncy = Prefs.Toggle("bouncy", false, "Bouncy sled", "Hit the ground, a tree or a rock hard enough and you bounce right off");
+            bounciness = Prefs.Slider("bounciness", 0.9f, 0.2f, 3f, "Bounciness", "0.00", "1 bounces you back just as hard. Above 1 you get faster with every hit");
+            bumper = Prefs.Toggle("bumper", false, "Bumper sled", "Ram someone and you fly off them like a pinball. They don't move");
             bumperPower = Prefs.Slider("bumper_power", 25f, 5f, 120f, "Bumper launch", "0");
-            missileTime = Prefs.Slider("missile_time", 1f, 0.4f, 3f, "Missile hang time", "0.00", "Higher arcs take longer to land");
+            missileTime = Prefs.Slider("missile_time", 1f, 0.4f, 3f, "Missile hang time", "0.00", "Higher means a bigger arc and longer until you land");
             orbitRadius = Prefs.Slider("orbit_radius", 8f, 2f, 60f, "Orbit radius", "0");
             orbitSpeed = Prefs.Slider("orbit_speed", 20f, 2f, 150f, "Orbit speed", "0");
             orbitHeight = Prefs.Slider("orbit_height", 3f, -2f, 40f, "Orbit height", "0");
             shadowGap = Prefs.Slider("shadow_gap", 6f, 1f, 40f, "Shadow distance", "0");
-            stickChoice = Prefs.Choice("stick_mode", "Orbit", new[] { "Orbit", "Hat", "Shadow" }, "Stick style", "Orbit circles them like a moon, Hat sits on their head, Shadow tails right behind them");
-            tags = Prefs.Toggle("tags", false, "Player tags", "Name and distance over every rider, visible through terrain. Only you see them");
+            stickChoice = Prefs.Choice("stick_mode", "Orbit", new[] { "Orbit", "Hat", "Shadow" }, "Stick style", "Orbit circles them like a moon, Hat sits on their head, Shadow stays right behind them");
+            tags = Prefs.Toggle("tags", false, "Player tags", "Name and distance over everyone, even through mountains. Only you see them");
             slowScale = Prefs.Slider("slow_scale", 0.35f, 0.05f, 1f, "Slow motion speed", "0.00");
             yeetKey = Prefs.Keybind("key_yeet", Key.Digit6, "Yeet");
             backflipKey = Prefs.Keybind("key_backflip", Key.Digit7, "Backflip");
@@ -118,8 +118,8 @@ namespace MoreSledders
             slowPad = Prefs.PadBind("pad_slow", PadButton.None, "Toggle slow motion");
             rewindSeconds = Prefs.Slider("rewind_seconds", 10f, 2f, 30f, "Rewind memory", "0", "How far back you can go");
             rewindSpeed = Prefs.Slider("rewind_speed", 1.5f, 0.5f, 4f, "Rewind speed", "0.0");
-            stunts = Prefs.Toggle("stunts", false, "Stunt tracker", "Pops up your airtime, jump distance and flips every time you land");
-            speedHud = Prefs.Toggle("speed_hud", false, "Airtime and top speed", "How long you are in the air, your best jump and your top speed this session");
+            stunts = Prefs.Toggle("stunts", false, "Stunt tracker", "Shows your airtime, distance and flips when you land");
+            speedHud = Prefs.Toggle("speed_hud", false, "Airtime and top speed", "Your airtime, best jump and top speed since you started the game");
             rewindKey = Prefs.Keybind("key_rewind_hold", Key.F5, "Rewind (hold)");
             freezeKey = Prefs.Keybind("key_freeze", Key.None, "Freeze in place");
             markerKey = Prefs.Keybind("key_marker", Key.None, "Missile to map marker");
@@ -231,7 +231,7 @@ namespace MoreSledders
             if (stuck != null || tricking || rewinding || pinned.Count > 0) return;
             if (Busy())
             {
-                Toasts.Show("No tricks while you are flying");
+                Toasts.Show("No tricks while you're flying");
                 return;
             }
             if (Rider.Off)
@@ -879,7 +879,7 @@ namespace MoreSledders
 
         public override void OnMenu(Page p)
         {
-            p.Section("Flips and launches", "only your own sled moves");
+            p.Section("Flips and launches", "only your sled moves");
             var act = p.ButtonGrid(3, new[] { "Yeet", "Missile at nearest", "Missile to marker", "Backflip", "Frontflip", "Barrel roll", "360 spin", "Freeze in place" },
                 new[] { Bind(yeetKey, yeetPad), Bind(missileKey, missilePad), Bind(markerKey, null), Bind(backflipKey, backflipPad), Bind(frontflipKey, null), Bind(rollKey, rollPad), Bind(spinKey, null), pinned.Count > 0 ? "frozen" : Bind(freezeKey, freezePad) });
             if (act >= 0 && !Game.HasSled) Toasts.Show("Get on a sled first", Toasts.Kind.Error);
@@ -903,7 +903,7 @@ namespace MoreSledders
             p.Slider(trickHop, " m/s");
 
             p.Section("Rewind", history.Count > 0 ? (history.Count * Time.fixedDeltaTime).ToString("0.0") + "s saved" : null);
-            p.Note("Hold " + Bind(rewindKey, rewindPad) + " to run your sled backwards through the last few seconds. Let go and you keep the speed you had back then.");
+            p.Note("Hold " + Bind(rewindKey, rewindPad) + " to go back through the last few seconds. Let go and you get the speed you had back then.");
             p.Slider(rewindSeconds, " s");
             p.Slider(rewindSpeed, "x");
 
@@ -928,7 +928,7 @@ namespace MoreSledders
             var players = Game.Players;
             p.Section("Riders", players.Count == 0 ? "nobody else here" : players.Count.ToString());
             if (stuck != null && p.Button("Let go of " + stuck.Name, ButtonKind.Primary)) Unstick(true);
-            if (players.Count == 0) p.Note("Other riders show up here. Stick moves your sled to follow them in the style below, Missile arcs your sled down on top of them. Neither moves them.");
+            if (players.Count == 0) p.Note("Anyone else riding shows up here. Stick makes your sled follow them, Missile drops you on top of them. Only your sled moves.");
             p.Choice(stickChoice);
             foreach (var pl in players)
             {
@@ -959,7 +959,7 @@ namespace MoreSledders
             p.Keybind(rewindKey);
             p.Keybind(freezeKey);
             p.Keybind(markerKey);
-            p.Section("Controller buttons", "every button is already a game control, so pick one you can spare");
+            p.Section("Controller buttons", "the game uses every button, so pick one you don't need");
             p.PadBind(yeetPad);
             p.PadBind(missilePad);
             p.PadBind(backflipPad);

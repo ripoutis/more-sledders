@@ -343,7 +343,7 @@ namespace MoreSledders
                 if (Place(ground + Vector3.up * p.Lift, p.Rotation))
                     Toasts.Show(string.IsNullOrEmpty(p.Label) ? "Teleported" : "Teleported to " + p.Label, Toasts.Kind.Good);
                 else
-                    Toasts.Show("Teleport failed on this sled", Toasts.Kind.Error);
+                    Toasts.Show("You can't teleport this sled", Toasts.Kind.Error);
                 return;
             }
             if (!p.Parked)
@@ -358,7 +358,7 @@ namespace MoreSledders
             {
                 pending = null;
                 Release();
-                Toasts.Show("No ground found there", Toasts.Kind.Error);
+                Toasts.Show("You can't go there, there's no ground", Toasts.Kind.Error);
             }
         }
 

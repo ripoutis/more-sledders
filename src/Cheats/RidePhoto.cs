@@ -416,7 +416,7 @@ namespace MoreSledders
             var m = CaptureMethod();
             if (m == null)
             {
-                savedText = "This game build cannot save screenshots";
+                savedText = "You can't save shots in this version of Sledders";
                 savedAt = Time.unscaledTime;
                 return;
             }
@@ -438,7 +438,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                savedText = "Could not save the shot";
+                savedText = "That shot didn't save";
                 savedAt = Time.unscaledTime;
                 Log.Warn("Ride", "Screenshot failed: " + (e.InnerException ?? e).Message);
             }

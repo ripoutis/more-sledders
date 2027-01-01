@@ -101,7 +101,7 @@ namespace MoreSledders
             }
             if (Pins.Count >= Max)
             {
-                Toasts.Show("The wheel holds 8. Unpin one first, in Setup or on its row.", Toasts.Kind.Error);
+                Toasts.Show("The wheel's full, it only fits 8. Unpin something first.", Toasts.Kind.Error);
                 return;
             }
             Pins.Add(new Pin { Cvar = cvar, Tab = cvar == null ? tab : null, Label = label, Section = section, Index = index });
@@ -163,7 +163,7 @@ namespace MoreSledders
             }
             if (toggle == null)
             {
-                Toasts.Show(pin.Label + " is not loaded right now", Toasts.Kind.Error);
+                Toasts.Show(pin.Label + " isn't loaded right now", Toasts.Kind.Error);
                 return;
             }
             toggle.Value = !toggle.Value;

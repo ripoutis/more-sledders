@@ -190,7 +190,7 @@ namespace MoreSledders
                 Put(m, "LIMNFNLEGDJ", local.Value);
                 Put(m, "EHPNFEKBNEN", to.Count);
                 Put(m, "NEOODBJAPJE", to.ToArray());
-            }, "ReliableFragmentedSequenced")) return "Could not reach the game's chat";
+            }, "ReliableFragmentedSequenced")) return "Couldn't reach the game's chat";
             var line = Activator.CreateInstance(lineType);
             Put(line, "LIMNFNLEGDJ", local.Value);
             Put(line, "IJKOAKACDNL", text);

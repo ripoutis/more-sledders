@@ -49,11 +49,11 @@ namespace MoreSledders
 
         public override void OnLoad()
         {
-            physics = Prefs.Toggle("physics", true, "Loose props", "Small props fall, roll and can be thrown. Buildings, ramps and trees always stand where you put them");
-            grabLoose = Prefs.Toggle("grab_loose", true, "Physgun grabs loose game objects", "Anything with its own rigidbody that is not a sled");
+            physics = Prefs.Toggle("physics", true, "Loose props", "Small props fall, roll and can be thrown. Buildings, ramps and trees stay where you put them");
+            grabLoose = Prefs.Toggle("grab_loose", true, "Physgun grabs loose game objects", "Anything in the game that can already move, except sleds");
             group = Prefs.Text("group", "Foliage", "Group");
             reach = Prefs.Slider("reach", 60f, 10f, 300f, "Reach", "0", "How far the spawn and physgun rays go");
-            throwPower = Prefs.Slider("throw", 1f, 0f, 4f, "Throw strength", "0.0", "Multiplies the speed a prop keeps when you let go");
+            throwPower = Prefs.Slider("throw", 1f, 0f, 4f, "Throw strength", "0.0", "How hard it flies when you let go");
             grabKey = Prefs.Keybind("key_grab", Key.F4, "Physgun (hold)");
             removeKey = Prefs.Keybind("key_remove", Key.Delete, "Remove prop under crosshair");
             undoKey = Prefs.Keybind("key_undo", Key.Backspace, "Undo last spawn");
@@ -443,8 +443,8 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Could not spawn " + label + ": " + e);
-                Toasts.Show("Could not spawn " + label, Toasts.Kind.Error);
+                Log.Warn("Couldn't spawn " + label + ": " + e);
+                Toasts.Show("You can't spawn " + label, Toasts.Kind.Error);
                 return null;
             }
             go.name = label;
@@ -522,7 +522,7 @@ namespace MoreSledders
             if (e.Source == null)
             {
                 Scan();
-                Toasts.Show(e.Name + " is not on the map any more", Toasts.Kind.Error);
+                Toasts.Show(e.Name + " isn't on the map any more", Toasts.Kind.Error);
                 return;
             }
             Place(e.Source, null, e.Name);
@@ -537,7 +537,7 @@ namespace MoreSledders
             {
                 if (waiting != done) return;
                 waiting = null;
-                if (done.Model == null) Toasts.Show("The game could not load " + done.Name, Toasts.Kind.Error);
+                if (done.Model == null) Toasts.Show("You can't spawn " + done.Name, Toasts.Kind.Error);
                 else Place(null, done, done.Name);
             });
         }
@@ -784,7 +784,7 @@ namespace MoreSledders
         {
             Prune();
             p.Section("Props", spawned.Count > 0 ? spawned.Count + " out" : null);
-            if (!Game.HasSled) p.Note("Load into a map to spawn props.");
+            if (!Game.HasSled) p.Note("Load into a map first, then you can spawn stuff.");
             var act = p.Buttons("Undo", "Clean up");
             if (act == 0) Undo();
             else if (act == 1) CleanUp();
@@ -802,10 +802,10 @@ namespace MoreSledders
             foreach (var e in here)
                 if (p.Item(e.Name, null, "Spawn") == 0) Spawn(e);
             if (query.Length > 0 && shown.Count + here.Count == 0) p.Note("No prop matches " + query + ".");
-            if (query.Length == 0 && group.Value == OnMap && scanned && here.Count == 0) p.Note("Nothing here can be copied.");
+            if (query.Length == 0 && group.Value == OnMap && scanned && here.Count == 0) p.Note("You can't copy anything from this map.");
 
             p.Section("Physgun");
-            p.Note("Hold " + Bind(grabKey) + " on a prop to carry it. Scroll pulls it closer or pushes it away, right click freezes it in place, letting go throws it. Only you see your props.");
+            p.Note("Hold " + Bind(grabKey) + " on a prop to carry it. Scroll moves it closer or further, right click freezes it, let go to throw it. Only you see your props.");
             var c = GameBinds.Conflict(grabKey.Value);
             if (c != null) p.Note("Physgun key: " + c + ". Pick another one in Setup, Keys and buttons.", true);
             p.Keybind(grabKey);

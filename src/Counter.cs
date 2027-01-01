@@ -21,7 +21,7 @@ namespace MoreSledders
         {
             address = Environment.GetEnvironmentVariable("MORESLEDDERS_COUNTER");
             if (string.IsNullOrEmpty(address)) address = Address;
-            Allowed = prefs.Toggle("counted", true, "Count me as a player", "Tells Xyxes that this Steam account uses the mod, which version, and when it last played. Nothing else is sent.");
+            Allowed = prefs.Toggle("counted", true, "Count me as a player", "Sends me your Steam ID, your mod version and when you play, so I know how many people use this. That's all I save. Turn it off if you don't want that.");
         }
 
         internal static void Begin()

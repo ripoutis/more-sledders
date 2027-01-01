@@ -294,7 +294,7 @@ namespace MoreSledders
                 bestPref.Value = score.ToString(CultureInfo.InvariantCulture);
             }
             bankText = "+" + RideHud.Points(score);
-            bankSub = helped ? "Boosted, so it is not a record" : best ? (tricks > 1 ? tricks + " tricks, best on this map" : "Best on this map") : tricks > 1 ? tricks + " tricks" : null;
+            bankSub = helped ? "Boosted, so it isn't a record" : best ? (tricks > 1 ? tricks + " tricks, best on this map" : "Best on this map") : tricks > 1 ? tricks + " tricks" : null;
             bankAt = Time.unscaledTime;
         }
 

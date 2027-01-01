@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 
 stop() { echo "$1" >&2; exit 1; }
 
-changes() { V="$1" awk '/^## /{on = index($0, "## " ENVIRON["V"] ",") == 1; next} on && NF' CHANGELOG.md; }
+changes() { V="$1" awk '/^## /{on = index($0, "## " ENVIRON["V"] ",") == 1; next} on' CHANGELOG.md | sed -e '/./,$!d'; }
 
 melonloader() {
   local folder="$HOME/.cache/more-sledders" zip
@@ -75,7 +75,7 @@ git diff --cached --quiet || git commit -qm "More Sledders $version" -m "$(chang
 git push -q origin main
 notes="$(changes "$version")
 
-[How to install](https://github.com/ripoutis/more-sledders#install)"
+[How to install](https://github.com/ripoutis/more-sledders#installations)"
 for try in 1 2 3; do
   if gh release create "v$version" dist/MoreSledders.tar.gz dist/MoreSledders.zip --target main --title "More Sledders $version" --notes "$notes"; then exit; fi
   sleep 5

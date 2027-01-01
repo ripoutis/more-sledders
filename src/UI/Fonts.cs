@@ -204,7 +204,7 @@ namespace MoreSledders
                     h = b;
                     break;
                 }
-                if (w == 0) throw new Exception("texture is not RGBA32");
+                if (w == 0) throw new Exception("texture isn't RGBA32");
                 var res = Encoding.ASCII.GetBytes(Assets + ".resS");
                 var r = Find(assets, res, p, Math.Min(assets.Length, p + 512));
                 if (r < p + 16 || BitConverter.ToInt32(assets, r - 4) != res.Length) throw new Exception("no stream data");
@@ -235,7 +235,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Debug("Menu", "Using flat focus plates, the game's button art did not load: " + e.Message);
+                Log.Debug("Menu", "Using flat focus plates, the game's button art didn't load: " + e.Message);
             }
         }
 

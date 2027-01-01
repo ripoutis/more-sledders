@@ -36,7 +36,7 @@ namespace MoreSledders
 
         public override void OnLoad()
         {
-            mode = Prefs.Choice("mode", "Instant", new[] { "Instant", "Game spawn" }, "Teleport style", "Instant moves you now. Game spawn uses the game's own respawn flow.");
+            mode = Prefs.Choice("mode", "Instant", new[] { "Instant", "Game spawn" }, "Teleport style", "Instant just puts you there. Game spawn goes through the game's own respawn.");
             Game.TeleportMode = mode;
             mapButton = Prefs.Toggle("map_button", true, "Teleport button on the map", "Shows a button under the map while it is open");
             closeMap = Prefs.Toggle("close_map", true, "Close the map after teleporting");
@@ -85,7 +85,7 @@ namespace MoreSledders
             Vector2 xz;
             if (!MapAccess.CursorWorld(out xz))
             {
-                Toasts.Show("Could not read the map cursor", Toasts.Kind.Error);
+                Toasts.Show("You can't teleport to the cursor right now", Toasts.Kind.Error);
                 return;
             }
             var from = Game.Position;
@@ -141,11 +141,11 @@ namespace MoreSledders
 
         public override void OnMenu(Page p)
         {
-            if (!Game.HasSled) p.Note("Get on a sled to teleport.", false);
+            if (!Game.HasSled) p.Note("Get on a sled first, then you can teleport.", false);
 
             var players = Game.Players;
             p.Section("Riders", players.Count == 0 ? "nobody else here" : players.Count.ToString());
-            if (players.Count == 0) p.Note("Other riders in your session show up here with a button to jump straight to them.");
+            if (players.Count == 0) p.Note("Anyone in your session shows up here. Hit Go and you're next to them.");
             foreach (var pl in players)
                 if (p.Item(pl.Name, Game.Distance(pl.Distance) + " " + Game.Heading(Game.Position, pl.Position), "Go") == 0) ToPlayer(pl);
 
@@ -185,7 +185,7 @@ namespace MoreSledders
                 points = points.Where(pt => (pt.Name + " " + pt.Kind).IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             var here = Game.Position;
             points = points.OrderBy(pt => Vector3.Distance(here, pt.Position)).ToList();
-            if (points.Count == 0) p.Note(list == "Markers" ? "No markers. Add some on the map." : "Nothing on this map yet.");
+            if (points.Count == 0) p.Note(list == "Markers" ? "No markers yet. Put some on the map." : "Nothing on this map yet.");
             foreach (var pt in points.Take(80))
             {
                 if (p.Item(pt.Name, Game.Distance(Vector3.Distance(here, pt.Position)) + " " + Game.Heading(here, pt.Position) + (string.IsNullOrEmpty(pt.Kind) ? "" : ", " + pt.Kind), "Go") == 0)
@@ -243,7 +243,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Could not read spots: " + e.Message);
+                Log.Warn("Couldn't read spots: " + e.Message);
             }
         }
 
@@ -256,7 +256,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Could not save spots: " + e.Message);
+                Log.Warn("Couldn't save spots: " + e.Message);
             }
         }
     }

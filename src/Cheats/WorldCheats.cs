@@ -31,9 +31,9 @@ namespace MoreSledders
             hour = Prefs.Slider("hour", 12f, 0f, 24f, "Time", "0.00");
             weatherName = Prefs.Text("weather", Forecast, "Weather", "Forecast leaves it to the game");
             weatherName.Changed += v => nextWeatherCheck = 0f;
-            gameSpeed = Prefs.Slider("speed", 1f, 0.1f, 2f, "Game speed", "0.00", "Slow motion or fast forward, only in your game. Stacks with slow motion on the Fun tab.");
-            fastTravel = Prefs.Toggle("fast_travel", false, "Fast travel from anywhere", "Use the game's fast travel to any point on the map, found or not");
-            freeTravel = Prefs.Toggle("free_travel", false, "Free fast travel", "Fast travel costs no in-game time");
+            gameSpeed = Prefs.Slider("speed", 1f, 0.1f, 2f, "Game speed", "0.00", "Slow motion or fast forward, just for you. It stacks with slow motion on Tricks.");
+            fastTravel = Prefs.Toggle("fast_travel", false, "Fast travel from anywhere", "Any point on the map works, even ones you haven't found");
+            freeTravel = Prefs.Toggle("free_travel", false, "Free fast travel", "The clock doesn't jump ahead when you fast travel");
             Conditions.TimeTaken += () =>
             {
                 if (!lockTime.Value) return;
@@ -161,7 +161,7 @@ namespace MoreSledders
             Rect bounds;
             if (reveal == null || !MapAccess.WorldBounds(out bounds))
             {
-                Toasts.Show("Map reveal unavailable", Toasts.Kind.Error);
+                Toasts.Show("You can't reveal the map in this version", Toasts.Kind.Error);
                 return;
             }
             const int steps = 14;
@@ -183,7 +183,7 @@ namespace MoreSledders
             catch (Exception e)
             {
                 Log.Warn("Reveal failed after " + calls + " passes: " + (e.InnerException ?? e).Message);
-                Toasts.Show("Map reveal failed", Toasts.Kind.Error);
+                Toasts.Show("You can't reveal this map", Toasts.Kind.Error);
             }
         }
 
@@ -199,7 +199,7 @@ namespace MoreSledders
         {
             var now = Conditions.Now;
             p.Section("Time", float.IsNaN(now) ? null : "now " + Clock(now));
-            if (!Conditions.TimeReady) p.Note("This version of Sledders keeps its clock somewhere else, so the time cannot be held.", true);
+            if (!Conditions.TimeReady) p.Note("You can't hold the time in this version of Sledders.", true);
             p.Toggle(lockTime);
             var shown = lockTime.Value || float.IsNaN(now) ? hour.Value : now;
             p.Owns(hour);
@@ -221,7 +221,7 @@ namespace MoreSledders
             var setups = Conditions.Setups();
             var current = Conditions.CurrentWeather;
             p.Section("Weather", current == null ? null : "now " + current.ToLowerInvariant());
-            if (setups.Count == 0) p.Note("Load into a map to pick the weather.");
+            if (setups.Count == 0) p.Note("Load into a map first, then pick your weather.");
             else
             {
                 var labels = new string[setups.Count + 1];
@@ -238,7 +238,7 @@ namespace MoreSledders
             }
 
             p.Section("Fast travel");
-            if (p.Button("Reveal the whole map", ButtonKind.Primary, "Clears the fog on the map for this level")) RevealMap();
+            if (p.Button("Reveal the whole map", ButtonKind.Primary, "Clears all the fog off this map")) RevealMap();
             p.Toggle(fastTravel);
             p.Toggle(freeTravel);
 

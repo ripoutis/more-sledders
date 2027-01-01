@@ -12,7 +12,7 @@ namespace MoreSledders
             ConCommands.Add("sv_gravity", "sv_gravity [value]: gravity on your sled in Source units, 800 is normal, 0 to 2400. Sets sled_gravity", args =>
             {
                 var pref = Prefs.FindCvar("sled_gravity") as Pref<float>;
-                if (pref == null) { ConCommands.Warn("The Sled mod is not loaded"); return; }
+                if (pref == null) { ConCommands.Warn("The Sled mod isn't loaded"); return; }
                 if (args.Length == 0) { ConCommands.Print("sv_gravity = " + ConCommands.Num(pref.Value * 800f) + " (sled_gravity " + ConCommands.Num(pref.Value) + ")"); return; }
                 float g;
                 if (!ConCommands.TryFloat(args[0], out g)) { ConCommands.Warn("sv_gravity <number>"); return; }
@@ -23,7 +23,7 @@ namespace MoreSledders
             ConCommands.Add("host_timescale", "host_timescale [value]: game speed in your game, 1 is normal, 0.1 to 2. Sets world_speed", args =>
             {
                 var pref = Prefs.FindCvar("world_speed") as Pref<float>;
-                if (pref == null) { ConCommands.Warn("The World mod is not loaded"); return; }
+                if (pref == null) { ConCommands.Warn("The World mod isn't loaded"); return; }
                 if (args.Length == 0) { ConCommands.Print("host_timescale = " + ConCommands.Num(pref.Value) + " (world_speed)"); return; }
                 float s;
                 if (!ConCommands.TryFloat(args[0], out s)) { ConCommands.Warn("host_timescale <number>"); return; }
@@ -47,15 +47,15 @@ namespace MoreSledders
                     ConCommands.Warn("setpos needs numbers");
                     return;
                 }
-                if (!Game.TeleportExact(new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f))) ConCommands.Warn("Could not move the sled");
+                if (!Game.TeleportExact(new Vector3(x, y, z), Quaternion.Euler(0f, yaw, 0f))) ConCommands.Warn("Couldn't move the sled");
             });
             ConCommands.Add("kill", "kill: puts your sled back at its last checkpoint", args =>
             {
                 if (!Game.HasSled) { ConCommands.Warn("Get on a sled first"); return; }
                 var spawn = R.Get(Game.Sled, "lastValidSpawn");
-                if (!(spawn is Pose)) { ConCommands.Warn("Could not read the sled's checkpoint"); return; }
+                if (!(spawn is Pose)) { ConCommands.Warn("Couldn't read the sled's checkpoint"); return; }
                 var pose = (Pose)spawn;
-                if (!Game.TeleportExact(pose.position, pose.rotation)) ConCommands.Warn("Could not move the sled");
+                if (!Game.TeleportExact(pose.position, pose.rotation)) ConCommands.Warn("Couldn't move the sled");
             });
             ConCommands.Add("fps_max", "fps_max [value]: frame rate cap up to 360, 0 keeps the game setting. Sets performance_fps_cap", args =>
             {
@@ -84,7 +84,7 @@ namespace MoreSledders
         private static void Flip(string cvar, string label)
         {
             var pref = Prefs.FindCvar(cvar) as Pref<bool>;
-            if (pref == null) { ConCommands.Warn("The Sled mod is not loaded"); return; }
+            if (pref == null) { ConCommands.Warn("The Sled mod isn't loaded"); return; }
             pref.Value = !pref.Value;
             ConCommands.Print(label + (pref.Value ? " on" : " off"));
             WarnIfOff(pref);

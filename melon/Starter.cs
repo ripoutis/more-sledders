@@ -2,7 +2,7 @@ using System.IO;
 using System.Reflection;
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(MoreSledders.Melon.Starter), "More Sledders", "2.3.0", "Xyxes")]
+[assembly: MelonInfo(typeof(MoreSledders.Melon.Starter), "More Sledders", "2.3.1", "Xyxes")]
 [assembly: MelonGame("Hanki Games", "Sledders")]
 
 namespace MoreSledders.Melon
@@ -15,7 +15,7 @@ namespace MoreSledders.Melon
             var path = Path.Combine(Path.Combine(game, "MoreSledders"), "MoreSledders.dll");
             if (!File.Exists(path))
             {
-                LoggerInstance.Error("MoreSledders.dll is not in " + Path.GetDirectoryName(path) + ". Installing More Sledders again puts it back.");
+                LoggerInstance.Error("MoreSledders.dll isn't in " + Path.GetDirectoryName(path) + ". Installing More Sledders again puts it back.");
                 return;
             }
             var boot = Assembly.LoadFrom(path).GetType("MoreSledders.Boot", true);

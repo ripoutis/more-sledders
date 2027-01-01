@@ -74,9 +74,9 @@ namespace MoreSledders
             Log.Info("Loader", "Ready. " + ModLoader.Entries.Count + " mods. Press " + open + " for the menu, " + Keys.Name(DevConsole.ConsoleKey) + " for the console.");
             Toasts.Show("More Sledders ready. Press " + open, Toasts.Kind.Good);
             if (Boot.Notice != null) Toasts.Show(Boot.Notice, Toasts.Kind.Error);
-            if (Prefs.Damaged.Count > 0) Toasts.Show("Some saved settings in " + string.Join(", ", Prefs.Damaged.ToArray()) + " could not be read and are back to default. The old files stay in the settings folder", Toasts.Kind.Error);
-            if (broken.Count > 0) Toasts.Show("Could not start " + string.Join(", ", broken.ToArray()) + ". The console says why", Toasts.Kind.Error);
-            else if (Compat.Gaps.Count > 0) Toasts.Show("Sledders has changed and some features are off. Setup lists them", Toasts.Kind.Error);
+            if (Prefs.Damaged.Count > 0) Toasts.Show("Some of your settings are broken in " + string.Join(", ", Prefs.Damaged.ToArray()) + ", so those are back to default. The old files are still in the settings folder", Toasts.Kind.Error);
+            if (broken.Count > 0) Toasts.Show("Couldn't start " + string.Join(", ", broken.ToArray()) + ". The console says why", Toasts.Kind.Error);
+            else if (Compat.Gaps.Count > 0) Toasts.Show("Sledders got an update and some of the mod broke. Setup shows what's off", Toasts.Kind.Error);
         }
 
         internal void Unload()
@@ -118,7 +118,7 @@ namespace MoreSledders
                     fatal = e;
                     fatalPart = what;
                 }
-                Log.Error("Loader", "Could not start " + what + ": " + e);
+                Log.Error("Loader", "Couldn't start " + what + ": " + e);
             }
         }
 
@@ -225,7 +225,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Loader", "Could not open folder: " + e.Message);
+                Log.Warn("Loader", "Couldn't open folder: " + e.Message);
             }
         }
     }

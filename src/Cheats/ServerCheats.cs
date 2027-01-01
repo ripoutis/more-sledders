@@ -239,7 +239,7 @@ namespace MoreSledders
             if (admin != lastAdmin)
             {
                 lastAdmin = admin;
-                if (admin != null) Add(admin == ServerNet.LocalId ? "You are admin" : ServerNet.NameOf(admin.Value) + " is admin");
+                if (admin != null) Add(admin == ServerNet.LocalId ? "You're admin" : ServerNet.NameOf(admin.Value) + " is admin");
             }
         }
 
@@ -451,7 +451,7 @@ namespace MoreSledders
             if (r.Body == null) return;
             if (!Game.LivePose(r.Body, out pos, out rot)) pos = r.Body.Position;
             if (ServerNet.Mark(pos)) Toasts.Show("Marked " + r.Name + " on your map", Toasts.Kind.Good);
-            else Fail("The map isn't loaded");
+            else Fail("The map hasn't loaded");
         }
 
         private void Mute(ulong id, string name)
@@ -475,7 +475,7 @@ namespace MoreSledders
             }
             if (!ServerNet.Kick(id))
             {
-                Fail("Could not reach the game's network to kick " + name);
+                Fail("The game's network isn't answering, you can't kick " + name);
                 return;
             }
             kicked.Add(id);
@@ -499,7 +499,7 @@ namespace MoreSledders
             }
             if (!ServerNet.Freeride())
             {
-                Fail("Could not reach the game's network");
+                Fail("The game's network isn't answering");
                 return;
             }
             Add("You sent everyone back to free ride");
@@ -509,7 +509,7 @@ namespace MoreSledders
         {
             if (!ServerNet.Hosting)
             {
-                Fail("Only works on a server you host");
+                Fail("You can only do that on a server you host");
                 return;
             }
             if (!ServerNet.EndRace())
@@ -539,7 +539,7 @@ namespace MoreSledders
                 change(copy);
                 if (!ServerNet.ApplyEnv(copy))
                 {
-                    Fail("The game's options call is missing, nothing changed");
+                    Fail("You can't change the rules in this version of Sledders");
                     return;
                 }
                 Add("You set " + what);
@@ -550,7 +550,7 @@ namespace MoreSledders
         {
             if (!ServerNet.Hosting)
             {
-                Fail("Only works on a server you host");
+                Fail("You can only do that on a server you host");
                 return;
             }
             var cap = ServerNet.MaxCap;
@@ -558,7 +558,7 @@ namespace MoreSledders
             n = Mathf.Clamp(n, 2, cap);
             if (!ServerNet.SetMaxRiders(n))
             {
-                Fail("Could not change your server's settings");
+                Fail("You can't change your server's settings right now");
                 return;
             }
             Add("You set max riders to " + n);
@@ -568,7 +568,7 @@ namespace MoreSledders
         {
             if (!ServerNet.Hosting)
             {
-                Fail("Only works on a server you host");
+                Fail("You can only do that on a server you host");
                 return false;
             }
             if (Encoding.UTF8.GetByteCount(text) > 29)
@@ -578,7 +578,7 @@ namespace MoreSledders
             }
             if (!ServerNet.SetPassword(text))
             {
-                Fail("Could not change your server's settings");
+                Fail("You can't change your server's settings right now");
                 return false;
             }
             Add(text.Length == 0 ? "You removed the password" : "You set a password");
@@ -631,10 +631,10 @@ namespace MoreSledders
             var hosting = ServerNet.Hosting;
             if (inSession) TouchPing();
 
-            p.Section("Session", !inSession ? "offline" : hosting ? "you host" : admin ? "you are admin" : "rider");
+            p.Section("Session", !inSession ? "offline" : hosting ? "you host" : admin ? "you're admin" : "rider");
             if (!inSession)
             {
-                p.Note("Host or join an online session and the riders, rules and chat show up here.");
+                p.Note("Host or join a session and you get the riders, rules and chat here.");
             }
             else
             {
@@ -675,7 +675,7 @@ namespace MoreSledders
             p.Section("Riders", riders.Count == 0 ? "just you" : riders.Count == 1 ? "1 other" : riders.Count + " others");
             if (riders.Count == 0)
             {
-                p.Note("Nobody else is in the session yet.");
+                p.Note("It's just you in here.");
                 return;
             }
             var adminId = ServerNet.AdminId;
@@ -701,13 +701,13 @@ namespace MoreSledders
             if (spectate != null && r.Body != null && Mod<CameraCheats>() != null)
             {
                 labels.Add("Watch");
-                hints.Add("Camera follows them, the Camera tab brings it back");
+                hints.Add("Your camera follows them. Go to Camera to get it back");
                 ids.Add(0);
             }
             if (ServerNet.Chat != null)
             {
                 labels.Add(muted ? "Unmute chat" : "Mute chat");
-                hints.Add("Hides their chat for you and stops yours reaching them");
+                hints.Add("You don't see their chat, and they don't see yours");
                 ids.Add(1);
             }
             if (r.Body != null)
@@ -721,7 +721,7 @@ namespace MoreSledders
             {
                 var confirm = confirmKick == r.Id && now < confirmUntil;
                 labels.Add(confirm ? "Press again to kick" : "Kick");
-                hints.Add("Removes them from the session. They can't rejoin it");
+                hints.Add("Kicks them out, and they can't rejoin");
                 ids.Add(3);
             }
             var pick = labels.Count == 0 ? -1 : p.ButtonGrid(2, labels.ToArray(), hints.ToArray());
@@ -759,7 +759,7 @@ namespace MoreSledders
                 if (hour != null) p.Stat("Time of day", Clock(hour.Value));
                 var snow = ServerNet.LiveSnow;
                 if (snow != null) p.Stat("Snow", Label(snow));
-                p.Note(admin ? "The game's options aren't loaded yet." : "Only the admin can change these. The World tab sets time and weather just for you.");
+                p.Note(admin ? "The game's options aren't loaded yet." : "Only the admin can change these. Use World if you just want your own time and weather.");
                 return;
             }
 
@@ -778,7 +778,7 @@ namespace MoreSledders
             var names = Weathers();
             var options = weatherOptions;
             var shown = WeatherText(env, names);
-            var weather = p.Choice("Weather", shown, options, "Dynamic lets the forecast change on its own");
+            var weather = p.Choice("Weather", shown, options, "Dynamic lets the weather change by itself");
             if (weather != shown)
             {
                 var index = Array.IndexOf(options, weather);
@@ -805,7 +805,7 @@ namespace MoreSledders
             if (p.Toggle("Fuel use", fuel, "Off means nobody runs out") != fuel)
                 SetRule("fuel use " + (fuel ? "off" : "on"), m => R.Set(m, "FuelUsageEnabled", !fuel));
 
-            p.Note("Changes reach every rider right away and last until the session ends. Riders who turned off following the host's time and weather keep their own.");
+            p.Note("Everyone gets these right away, and they last until the session ends. Anyone who turned off the host's time and weather keeps their own.");
         }
 
         private void DrawRace(Page p, bool admin, bool hosting)
@@ -906,7 +906,7 @@ namespace MoreSledders
         private void DrawLog(Page p)
         {
             p.Section("Log", log.Count == 0 ? "empty" : null);
-            if (log.Count == 0) p.Note("Joins, leaves, admin changes, kicks and chat land here while the game runs. Only you see this.");
+            if (log.Count == 0) p.Note("Who joined, left, got kicked and what they said. Only you see this.");
             else if (!p.Searching)
             {
                 var shown = Math.Min(log.Count, 14);

@@ -45,12 +45,12 @@ namespace MoreSledders
             count = Prefs.Slider("avalanche_count", 80f, 20f, ChaosAvalanche.Cap, "Pieces", "0");
             spread = Prefs.Slider("avalanche_width", 40f, 10f, 120f, "Width", "0", "How wide the slide is");
             size = Prefs.Slider("avalanche_size", 1f, 0.4f, 3f, "Piece size", "0.0");
-            push = Prefs.Slider("avalanche_push", 10f, 0f, 40f, "Starting push", "0", "Speed each piece starts with, gravity does the rest");
-            life = Prefs.Slider("avalanche_life", 30f, 5f, 120f, "Clean up after", "0", "Pieces shrink away after this long");
-            style = Prefs.Choice("avalanche_style", "Slide", new[] { "Slide", "Rain" }, "Style", "Slide comes down the slope above you, Rain drops out of the sky around you");
-            mix = Prefs.Choice("avalanche_mix", "Rocks and snow", new[] { "Rocks and snow", "Rocks", "Snow" }, "Made of", "Rocks and the snow that drops off trees, from the map or from the game's own props");
-            aim = Prefs.Toggle("avalanche_aim", false, "Aim at me", "Every piece starts out heading for your sled");
-            hitsMe = Prefs.Toggle("avalanche_hits_me", true, "Pieces hit my sled", "Off lets the slide pass through you");
+            push = Prefs.Slider("avalanche_push", 10f, 0f, 40f, "Starting push", "0", "How fast each piece starts. Gravity does the rest");
+            life = Prefs.Slider("avalanche_life", 30f, 5f, 120f, "Clean up after", "0", "They shrink away after this long so your game doesn't choke");
+            style = Prefs.Choice("avalanche_style", "Slide", new[] { "Slide", "Rain" }, "Style", "Slide comes down the slope above you. Rain falls out of the sky");
+            mix = Prefs.Choice("avalanche_mix", "Rocks and snow", new[] { "Rocks and snow", "Rocks", "Snow" }, "Made of", "Rocks and the snow that falls off trees. They come from the map or the game's own props");
+            aim = Prefs.Toggle("avalanche_aim", false, "Aim at me", "Every piece goes straight for you. Good luck");
+            hitsMe = Prefs.Toggle("avalanche_hits_me", true, "Pieces hit my sled", "Turn it off and the slide goes right through you");
             avalancheKey = Prefs.Keybind("key_avalanche", Key.None, "Start avalanche");
             avalanchePad = Prefs.PadBind("pad_avalanche", PadButton.None, "Start avalanche");
 
@@ -62,9 +62,9 @@ namespace MoreSledders
             pullPad = Prefs.PadBind("pad_pull", PadButton.None, "Pull");
 
             shockRadius = Prefs.Slider("shockwave_radius", 18f, 5f, 60f, "Radius", "0");
-            shockPower = Prefs.Slider("shockwave_power", 25f, 5f, 80f, "Strength", "0", "Speed given to things right next to you, less further out");
+            shockPower = Prefs.Slider("shockwave_power", 25f, 5f, 80f, "Strength", "0", "How hard it throws things right next to you. Further away gets less");
             shockLift = Prefs.Slider("shockwave_lift", 0.35f, 0f, 1.5f, "Lift", "0.00", "How much of the push goes up");
-            shockSnow = Prefs.Toggle("shockwave_snow", true, "Kick up snow", "Fires the sled's own snow spray outward. Only you see it");
+            shockSnow = Prefs.Toggle("shockwave_snow", true, "Kick up snow", "Sprays snow out around you. Only you see it");
             shockKey = Prefs.Keybind("key_shockwave", Key.F3, "Shockwave");
             shockPad = Prefs.PadBind("pad_shockwave", PadButton.None, "Shockwave");
 
@@ -75,7 +75,7 @@ namespace MoreSledders
             saturation = Prefs.Slider("paint_saturation", 0.75f, 0f, 1f, "Saturation", "0.00");
             brightness = Prefs.Slider("paint_brightness", 0.8f, 0f, 1f, "Brightness", "0.00");
             finish = Prefs.Choice("paint_finish", "Stock", ChaosPaint.Finishes, "Finish", "Matte to gloss. Stock keeps the factory finish");
-            parts = Prefs.Choice("paint_parts", "Body", ChaosPaint.Parts, "Paint", "Which parts of the sled get the colour");
+            parts = Prefs.Choice("paint_parts", "Body", ChaosPaint.Parts, "Paint", "What gets the colour");
             paintSaved = Prefs.Hidden("paint_saved", "");
             paintSaved.ForgottenOnReset = true;
 
@@ -98,7 +98,7 @@ namespace MoreSledders
             ConCommands.Add("planet", "planet [earth|moon|mars|jupiter|zerog]: gravity and air for your game. Sets chaos_planet", Planet);
             ConCommands.Add("punt", "punt: throws the loose object you aim at away from you", a => Report(blast.Punt, false));
             ConCommands.Add("pull", "pull: lobs the loose object you aim at back to you", a => Report(blast.Pull, false));
-            ConCommands.Add("shockwave", "shockwave: throws every loose object around your sled outward. Riders are not pushed", a => Report(blast.Shockwave, false));
+            ConCommands.Add("shockwave", "shockwave: throws every loose object around your sled outward. Riders aren't pushed", a => Report(blast.Shockwave, false));
         }
 
         private delegate bool Act(out string message);
@@ -315,15 +315,15 @@ namespace MoreSledders
 
         public override void OnMenu(Page p)
         {
-            p.Note("Rocks, punts, shockwaves, snow clouds and paint only happen on your screen. Your own sled is the exception: other riders see it get hit, float or drift.");
+            p.Note("Only you see the rocks, punts, shockwaves, snow and paint. Everyone does see your sled though, so they'll watch you get thrown around by nothing.");
             var keyClash = Clashes();
             if (keyClash != null) p.Note(keyClash, true);
 
             if (!avalanche.Scanned && Game.HasSled && !p.Searching && p.Shows("Avalanche")) avalanche.Scan();
             p.Section("Avalanche", avalanche.Live > 0 ? avalanche.Live + " pieces out" : null);
-            if (!Game.HasSled) p.Note("Load into a map to start one.");
+            if (!Game.HasSled) p.Note("Load into a map first.");
             else if (avalanche.Loading) p.Note("Loading rocks and snow.");
-            else if (avalanche.Scanned && !avalanche.Available) p.Note("This version of the game has no rocks or snow the avalanche can use.", true);
+            else if (avalanche.Scanned && !avalanche.Available) p.Note("You can't start one, this version of the game has no rocks or snow for it.", true);
             if (avalanche.Available || p.Searching || p.Invoking)
             {
                 var go = p.ButtonGrid(2, new[] { "Start avalanche", "Clear" }, new[] { Bind(avalancheKey, avalanchePad), null });
@@ -343,7 +343,7 @@ namespace MoreSledders
             }
 
             p.Section("Gravity gun");
-            p.Note("Aim at anything loose: your props, avalanche pieces, game objects that can already move. Punt throws it away, pull lobs it back to you. Sleds and riders are never touched.");
+            p.Note("Aim at anything loose, like your props or avalanche pieces. Punt throws it away, pull lobs it back at you. It doesn't work on sleds or riders.");
             var gun = p.ButtonGrid(2, new[] { "Punt", "Pull" }, new[] { Bind(puntKey, puntPad), Bind(pullKey, pullPad) });
             if (gun == 0) Report(blast.Punt, true, true);
             else if (gun == 1) Report(blast.Pull, true, true);
@@ -355,7 +355,7 @@ namespace MoreSledders
             p.PadBind(pullPad);
 
             p.Section("Shockwave");
-            p.Note("Throws every loose object around your sled outward, hardest right next to you. Riders are not pushed.");
+            p.Note("Throws everything loose around you outward, hardest right next to you. Riders don't get pushed.");
             if (p.Button("Shockwave", ButtonKind.Normal, Bind(shockKey, shockPad))) Report(blast.Shockwave, true);
             p.Slider(shockRadius, " m");
             p.Slider(shockPower, " m/s");
@@ -368,7 +368,7 @@ namespace MoreSledders
             p.Section("Planet", planet.Value == "Earth" ? null : planet.Value);
             p.Choice(planet);
             p.Note(ChaosPlanet.Blurbs[ChaosPlanet.Index(planet.Value)] + " " + world.Readout());
-            p.Note("Changes gravity for everything in your game, props and loose objects included. The gravity slider in Sled multiplies whatever the planet sets. Earth puts the game's own values back.");
+            p.Note("This changes gravity for everything in your game, props too. The gravity slider on Sled stacks on top of it. Pick Earth to go back to normal.");
 
             p.Section("Garage paint", Game.HasSled ? Game.SledName : null);
             p.Toggle(paint);
@@ -379,13 +379,13 @@ namespace MoreSledders
             p.Slider(brightness);
             p.Choice(finish);
             p.Choice(parts);
-            if (!Game.HasSled) p.Note("Get on a sled to paint it. Each sled model keeps its own paint.");
-            else if (paint.Value && garage.Count == 0) p.Note("Nothing on this sled takes paint.", true);
+            if (!Game.HasSled) p.Note("Get on a sled to paint it. Every sled model keeps its own paint.");
+            else if (paint.Value && garage.Count == 0) p.Note("You can't paint this sled.", true);
             else
             {
-                var line = "Saved for this sled model. Only you see this paint.";
-                if (paint.Value && !garage.UsesWrap) line = "This sled has no wrap colours, so the paint tints its texture instead. " + line;
-                if (paint.Value && finish.Value != "Stock" && !garage.HasGloss) line = "This paint has no gloss setting, so the finish does nothing here. " + line;
+                var line = "Saved for this sled model. Nobody else sees your paint.";
+                if (paint.Value && !garage.UsesWrap) line = "This sled doesn't have wrap colours, so the paint tints its texture instead. " + line;
+                if (paint.Value && finish.Value != "Stock" && !garage.HasGloss) line = "This sled has no gloss setting, so the finish does nothing here. " + line;
                 p.Note(line);
             }
             if (saved.Count > 0 && p.Button("Stock paint on every sled", ButtonKind.Quiet))

@@ -94,19 +94,19 @@ namespace MoreSledders
 
         public override void OnLoad()
         {
-            Add("render_scale", "Render resolution", 0.4f, 1.5f, "0.00", () => UrpGet("renderScale"), v => UrpSet("renderScale", v), "Below 1 renders fewer pixels and upscales", "x");
-            upscaler = Prefs.Choice("upscaler", "Game", new[] { "Game", "Bilinear", "FSR", "STP" }, "Upscaler", "FSR keeps a lower resolution sharp");
+            Add("render_scale", "Render resolution", 0.4f, 1.5f, "0.00", () => UrpGet("renderScale"), v => UrpSet("renderScale", v), "Go below 1 for more fps. It gets blurrier", "x");
+            upscaler = Prefs.Choice("upscaler", "Game", new[] { "Game", "Bilinear", "FSR", "STP" }, "Upscaler", "Use FSR if you turned the resolution down, it stays sharper");
             Add("fsr_sharpness", "FSR sharpness", 0f, 1f, "0.00", () => UrpGet("fsrSharpness"), v => { UrpSet("fsrOverrideSharpness", 1f); UrpSet("fsrSharpness", v); });
             Add("shadow_distance", "Shadow distance", 0f, 600f, "0", () => UrpGet("shadowDistance"), v => UrpSet("shadowDistance", v), null, " m");
             Add("shadow_cascades", "Shadow cascades", 1f, 4f, "0", () => UrpGet("shadowCascadeCount"), v => UrpSet("shadowCascadeCount", v));
             Add("msaa", "Anti-aliasing (MSAA)", 1f, 8f, "0", () => UrpGet("msaaSampleCount"), v => UrpSet("msaaSampleCount", v <= 1.5f ? 1 : v <= 3f ? 2 : v <= 6f ? 4 : 8), "1 is off", "x");
             Add("draw_distance", "Draw distance", 300f, 20000f, "0", () => Camera.main != null ? Camera.main.farClipPlane : float.NaN, v => farOverride = v, null, " m");
-            Add("lod_bias", "Detail level (LOD bias)", 0.2f, 4f, "0.00", () => QualitySettings.lodBias, v => QualitySettings.lodBias = v, "Lower swaps to simpler models sooner");
+            Add("lod_bias", "Detail level (LOD bias)", 0.2f, 4f, "0.00", () => QualitySettings.lodBias, v => QualitySettings.lodBias = v, "Lower is faster, but things turn blocky sooner");
             Add("grass_distance", "Grass distance", 0f, 250f, "0", () => TerrainValue(t => t.detailObjectDistance), v => TerrainSet(0, v), null, " m");
             Add("grass_density", "Grass density", 0f, 1f, "0.00", () => TerrainValue(t => t.detailObjectDensity), v => TerrainSet(1, v));
             Add("tree_distance", "Terrain tree distance", 0f, 5000f, "0", () => TerrainValue(t => t.treeDistance), v => TerrainSet(2, v), null, " m");
-            Add("terrain_error", "Terrain mesh error", 1f, 50f, "0", () => TerrainValue(t => t.heightmapPixelError), v => TerrainSet(3, v), "Higher is faster with blockier far hills");
-            reflections = Prefs.Choice("reflections", "Game", new[] { "Game", "Cheap", "Off" }, "Reflections", "Cheap updates sky reflections a face at a time at low resolution");
+            Add("terrain_error", "Terrain mesh error", 1f, 50f, "0", () => TerrainValue(t => t.heightmapPixelError), v => TerrainSet(3, v), "Higher is faster, but hills far away get blocky");
+            reflections = Prefs.Choice("reflections", "Game", new[] { "Game", "Cheap", "Off" }, "Reflections", "Cheap updates the sky reflections slower and at low resolution");
             fpsCap = Prefs.GameSlider("fps_cap", 0f, 30f, 360f, "Frame rate cap", "0", "All the way left leaves it to the game");
             unlockVsync = Prefs.Toggle("vsync_off", false, "Force V-Sync off");
             hud = Prefs.Toggle("fps_hud", false, "Show FPS and frame time");
@@ -374,7 +374,7 @@ namespace MoreSledders
             var game = !float.IsNaN(k.Original) ? k.Original : k.Get();
             var shown = overridden ? k.Pref.Value : (float.IsNaN(game) ? k.Min : game);
             var hint = k.Hint;
-            if (!float.IsNaN(game)) hint = (overridden ? "The game uses " + game.ToString(k.Format) + k.Suffix + "." : "This is the game's own value.") + (k.Hint != null ? " " + k.Hint + "." : "");
+            if (!float.IsNaN(game)) hint = (overridden ? "The game uses " + game.ToString(k.Format) + k.Suffix + "." : "That's what the game uses.") + (k.Hint != null ? " " + k.Hint + "." : "");
             var next = p.Slider(k.Label, Mathf.Clamp(shown, k.Min, k.Max), k.Min, k.Max, k.Format, float.IsNaN(game) ? float.NaN : game, hint, k.Suffix);
             if (Math.Abs(next - shown) > 0.00001f)
             {

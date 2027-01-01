@@ -57,7 +57,7 @@ namespace MoreSledders
 
         public override void OnLoad()
         {
-            sky = Prefs.Choice("sky", "Game sky", SkyPainter.Themes, "Sky", "A painted sky also moves the clock to the hour its light belongs to, unless you hold the time yourself");
+            sky = Prefs.Choice("sky", "Game sky", SkyPainter.Themes, "Sky", "This moves the clock too so the light fits, unless you're holding the time yourself");
             skyBrightness = Prefs.Slider("sky_brightness", 1f, 0.2f, 2.5f, "Sky brightness", "0.00");
             skySpin = Prefs.Slider("sky_spin", 0f, 0f, 3f, "Sky rotation speed", "0.0", "Degrees per second");
             matchFog = Prefs.Toggle("match_fog", true, "Blend distant fog into the sky");
@@ -73,7 +73,7 @@ namespace MoreSledders
             contrast = Prefs.Slider("contrast", 0f, -60f, 60f, "Contrast", "0");
             saturation = Prefs.Slider("saturation", 0f, -100f, 80f, "Saturation", "0");
             hue = Prefs.Slider("hue", 0f, -180f, 180f, "Hue shift", "0");
-            temperature = Prefs.Slider("temperature", 0f, -60f, 60f, "Temperature", "0", "Negative is colder, positive warmer");
+            temperature = Prefs.Slider("temperature", 0f, -60f, 60f, "Temperature", "0", "Left is colder, right is warmer");
             bloom = Prefs.GameSlider("bloom", -1f, 0f, 3f, "Bloom", "0.00", "All the way left leaves it to the game");
         }
 
@@ -154,10 +154,10 @@ namespace MoreSledders
                 painting = null;
                 if (job.Error != null)
                 {
-                    Log.Error("Could not paint " + job.Theme + ": " + job.Error);
+                    Log.Error("Couldn't paint " + job.Theme + ": " + job.Error);
                     if (job.Theme == theme)
                     {
-                        Toasts.Show("The " + theme + " sky could not be painted", Toasts.Kind.Error);
+                        Toasts.Show("The " + theme + " sky didn't work", Toasts.Kind.Error);
                         sky.Value = paintedTheme ?? GameSky;
                         return;
                     }
@@ -240,8 +240,8 @@ namespace MoreSledders
             try { Show(theme, SkyPhotos.Load(theme)); }
             catch (Exception e)
             {
-                Log.Error("Could not load " + theme + ": " + e);
-                Toasts.Show("The " + theme + " sky could not be loaded", Toasts.Kind.Error);
+                Log.Error("Couldn't load " + theme + ": " + e);
+                Toasts.Show("The " + theme + " sky didn't load", Toasts.Kind.Error);
                 sky.Value = paintedTheme ?? GameSky;
             }
         }
@@ -299,7 +299,7 @@ namespace MoreSledders
                 return;
             }
             Log.Warn("No shader available for custom skies");
-            Toasts.Show("Custom skies are not supported in this build", Toasts.Kind.Error);
+            Toasts.Show("You can't change the sky in this version of Sledders", Toasts.Kind.Error);
         }
 
         private void EnsureDome()
@@ -424,7 +424,7 @@ namespace MoreSledders
         {
             p.Section("Sky", painting != null ? "painting " + painting.Theme : null);
             p.Choice(sky);
-            if (sky.Value == "Galaxy") p.Note("Photo: ESO/S. Brunier, CC BY 4.0, turned, and faded at the horizon.");
+            if (sky.Value == "Galaxy") p.Note("Real photo by ESO/S. Brunier, CC BY 4.0. I turned it and faded the horizon.");
             p.Slider(skyBrightness, "x");
             p.Slider(skySpin, "°/s");
             p.Toggle(matchFog);

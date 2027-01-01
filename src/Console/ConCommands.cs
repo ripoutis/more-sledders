@@ -59,7 +59,7 @@ namespace MoreSledders
             name = name == null ? "" : name.Trim();
             if (name.Length == 0 || run == null || name.IndexOfAny(nameBreaks) >= 0)
             {
-                Warn("Could not add command \"" + name + "\", it needs a name without spaces, quotes or ; and something to run");
+                Warn("Couldn't add command \"" + name + "\", it needs a name without spaces, quotes or ; and something to run");
                 return;
             }
             ConCommand existing;
@@ -330,7 +330,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                if (loud) Warn("Could not read " + file + ": " + e.Message);
+                if (loud) Warn("Couldn't read " + file + ": " + e.Message);
                 return false;
             }
             finally
@@ -343,7 +343,7 @@ namespace MoreSledders
         {
             if (!Prefs.CanUndo || !RunFile(ConfigPath(Prefs.BackupFile), true)) return false;
             try { Prefs.ForgetBackup(); }
-            catch (Exception e) { Log.Once("Prefs", "Could not remove the used backup", e); }
+            catch (Exception e) { Log.Once("Prefs", "Couldn't remove the used backup", e); }
             Print("Settings from before the last reset are back");
             return true;
         }
@@ -370,7 +370,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Warn("Could not save binds.cfg: " + e.Message);
+                Warn("Couldn't save binds.cfg: " + e.Message);
             }
         }
 
@@ -507,7 +507,7 @@ namespace MoreSledders
                 }
                 if (count == 0) Print("Nothing matches \"" + text + "\"");
             });
-            Add("differences", "differences: every cvar that is not at its default, with value and default", args =>
+            Add("differences", "differences: every cvar that isn't at its default, with value and default", args =>
             {
                 var count = 0;
                 foreach (var cvar in Prefs.Cvars())
@@ -539,7 +539,7 @@ namespace MoreSledders
                     if (Norm(g.Name) == wanted) group = g;
                 if (group == null) { Warn("No group \"" + Rest(args, 0) + "\". revert_group on its own lists the changed ones"); return; }
                 var count = group.ResetAll();
-                if (count < 0) { Warn("Nothing was reset, " + Prefs.BackupFile + " could not be written"); return; }
+                if (count < 0) { Warn("Nothing was reset, " + Prefs.BackupFile + " couldn't be written"); return; }
                 Print(count == 0 ? group.Name + " is already at default" : group.Name + ": " + count + " settings back to default. undo_reset puts them back");
             });
             Add("undo_reset", "undo_reset: puts back the settings from before the last reset. Works five resets deep", args =>
@@ -553,7 +553,7 @@ namespace MoreSledders
             Add("revert_all", "revert_all: puts every setting back to default, saves the old values to before_reset.cfg first. The menu and console keys stay", args =>
             {
                 if (!Prefs.AnyChangedAnywhere) { Print("Everything is already at default"); return; }
-                if (Prefs.ResetEverything() == null) { Warn("Nothing was reset, " + Prefs.BackupFile + " could not be written"); return; }
+                if (Prefs.ResetEverything() == null) { Warn("Nothing was reset, " + Prefs.BackupFile + " couldn't be written"); return; }
                 foreach (var cvar in Prefs.Cvars())
                     if (Prefs.KeptOnReset(cvar) && !cvar.IsDefault) Print("Kept " + cvar.Cvar + " = " + cvar.ValueText);
             });
@@ -567,7 +567,7 @@ namespace MoreSledders
                 if (args.Length == 1)
                 {
                     var flag = cvar as Pref<bool>;
-                    if (flag == null) { Warn(cvar.Cvar + " is not on/off, give the values to cycle"); return; }
+                    if (flag == null) { Warn(cvar.Cvar + " isn't on/off, give the values to cycle"); return; }
                     flag.Value = !flag.Value;
                     Print(cvar.Cvar + " = " + cvar.ValueText);
                     return;
@@ -592,7 +592,7 @@ namespace MoreSledders
                 if (cvar == null) return;
                 float min, max, delta, cur;
                 if (!TryFloat(args[1], out min) || !TryFloat(args[2], out max) || !TryFloat(args[3], out delta)) { Warn("min, max and delta must be numbers"); return; }
-                if (!NumberOf(cvar, out cur)) { Warn(cvar.Cvar + " is not a number"); return; }
+                if (!NumberOf(cvar, out cur)) { Warn(cvar.Cvar + " isn't a number"); return; }
                 var next = cur + delta;
                 if (next > max + 0.0001f) next = min;
                 else if (next < min - 0.0001f) next = max;
@@ -607,7 +607,7 @@ namespace MoreSledders
                 if (args.Length == 1)
                 {
                     string cmd;
-                    Print(binds.TryGetValue(key, out cmd) ? BindLine(key, cmd) : "\"" + Keys.ConName(key) + "\" is not bound");
+                    Print(binds.TryGetValue(key, out cmd) ? BindLine(key, cmd) : "\"" + Keys.ConName(key) + "\" isn't bound");
                     return;
                 }
                 binds[key] = Body(args, 1);
@@ -621,7 +621,7 @@ namespace MoreSledders
                 Key key;
                 if (args.Length == 0 || !Keys.TryParse(args[0], out key)) { Warn("unbind <key>"); return; }
                 if (binds.Remove(key)) BindsChanged();
-                else Print("\"" + Keys.ConName(key) + "\" is not bound");
+                else Print("\"" + Keys.ConName(key) + "\" isn't bound");
             });
             Add("unbindall", "unbindall: removes every console bind (menu hotkeys stay)", args =>
             {
@@ -677,7 +677,7 @@ namespace MoreSledders
                 }
                 catch (Exception e)
                 {
-                    Warn("Could not read " + file + ": " + e.Message);
+                    Warn("Couldn't read " + file + ": " + e.Message);
                     return;
                 }
                 var lines = new List<string> { "unbindall" };
@@ -691,7 +691,7 @@ namespace MoreSledders
                 }
                 catch (Exception e)
                 {
-                    Warn("Could not write " + file + ": " + e.Message);
+                    Warn("Couldn't write " + file + ": " + e.Message);
                 }
             });
             Add("toggleconsole", "toggleconsole: opens or closes the console window", args => DevConsole.Toggle());

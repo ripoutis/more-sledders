@@ -76,7 +76,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Error("Loader", "Cannot read Mods folder: " + e.Message);
+                Log.Error("Loader", "Can't read Mods folder: " + e.Message);
                 return;
             }
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
@@ -123,7 +123,7 @@ namespace MoreSledders
                 }
                 catch (Exception e)
                 {
-                    Log.Error("Loader", "Could not create " + type.FullName + ": " + (e.InnerException ?? e).Message);
+                    Log.Error("Loader", "Couldn't create " + type.FullName + ": " + (e.InnerException ?? e).Message);
                     continue;
                 }
                 var info = (ModInfoAttribute)Attribute.GetCustomAttribute(type, typeof(ModInfoAttribute));

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.1, 1 January 2027
+
+yo wsp, this is just a small patch for some text, I didn't quite like the wording in most of the menu so I've reworded a ton of shit, no new features or anything.
+
+Happy new year.
+
 ## 2.3.0, 31 December 2026
 
 - I redid the whole menu. It's 7 tabs now instead of 15: Sled, Tricks, Travel, World, Camera, Online and Setup

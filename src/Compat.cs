@@ -18,7 +18,7 @@ namespace MoreSledders
             foreach (var gap in Gaps)
                 if (gap.Feature == feature && gap.Name == name) return;
             Gaps.Add(new Gap { Feature = feature, Name = name, Effect = effect });
-            Log.Warn("Game version", feature + ": could not find " + name + " in this version of Sledders, so " + effect);
+            Log.Warn("Game version", feature + ": couldn't find " + name + " in this version of Sledders, so " + effect);
         }
 
         internal static bool Need(bool found, string feature, string name, string effect)

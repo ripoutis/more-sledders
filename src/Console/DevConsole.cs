@@ -454,7 +454,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Console", "Could not read console history: " + e.Message);
+                Log.Warn("Console", "Couldn't read console history: " + e.Message);
             }
         }
 
@@ -466,7 +466,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Console", "Could not save console history: " + e.Message);
+                Log.Warn("Console", "Couldn't save console history: " + e.Message);
             }
         }
     }

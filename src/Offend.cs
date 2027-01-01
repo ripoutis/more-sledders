@@ -70,7 +70,7 @@ namespace MoreSledders
         {
             for (int tries = 1; !FindAccount(); tries++)
             {
-                if (tries % 30 == 0) Unreached("Steam does not say which account this is", "Steam did not say which account this is. Restart Steam and Sledders.");
+                if (tries % 30 == 0) Unreached("Steam doesn't say which account this is", "Steam won't say which account this is. Restart Steam and Sledders.");
                 yield return new WaitForSecondsRealtime(1f);
             }
             if (last.Value.Length > 0 && !IsMine(last.Value))
@@ -88,7 +88,7 @@ namespace MoreSledders
                     var reached = request.result == UnityWebRequest.Result.Success;
                     next = Time.realtimeSinceStartup + (reached ? 120f : 60f);
                     if (reached) Read(request.downloadHandler.text);
-                    else Unreached("GitHub did not answer: " + request.error, "It has to look at the block list on GitHub once a week, and GitHub did not answer. Check your internet connection.");
+                    else Unreached("GitHub didn't answer: " + request.error, "The mod has to check the block list on GitHub once a week, and GitHub didn't answer. Check your internet.");
                 }
                 again = false;
                 while (!again && Time.realtimeSinceStartup < next) yield return null;
@@ -164,7 +164,7 @@ namespace MoreSledders
             last.Value = "";
             cleared.Value = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             if (state != State.Waiting && state != State.Unreached && state != State.Blocked) return;
-            Log.Info("Block list", "This Steam account is not on it");
+            Log.Info("Block list", "This Steam account isn't on it");
             if (Host.Instance.Loaded)
             {
                 state = State.Allowed;
@@ -207,10 +207,10 @@ namespace MoreSledders
                 switch (state)
                 {
                     case State.Waiting: return "More Sledders is starting";
-                    case State.Unreached: return "More Sledders could not start";
+                    case State.Unreached: return "More Sledders couldn't start";
                     case State.Allowed: return "You can use More Sledders again";
-                    case State.Removed: return "More Sledders is removed";
-                    case State.NotRemoved: return "More Sledders could not be removed";
+                    case State.Removed: return "More Sledders is gone";
+                    case State.NotRemoved: return "You can't remove it right now";
                 }
                 return "You can't use More Sledders";
             }
@@ -222,13 +222,13 @@ namespace MoreSledders
             {
                 switch (state)
                 {
-                    case State.Waiting: return "It is looking at the block list first.";
-                    case State.Allowed: return "Restart Sledders to start it.";
-                    case State.Removed: return "It won't start with the game any more. Your settings, photos and other mods are still in the MoreSledders folder. If you don't want them, delete that folder after you close Sledders.";
+                    case State.Waiting: return "Checking the block list first.";
+                    case State.Allowed: return "Restart Sledders and it works again.";
+                    case State.Removed: return "It won't start with the game anymore. Your settings, photos and other mods are still in the MoreSledders folder. If you don't want them, close Sledders and delete it.";
                     case State.Unreached:
                     case State.NotRemoved: return problem;
                 }
-                return "Xyxes, who makes the mod, blocked " + (borrowed ? "the Steam account this copy of Sledders is shared from." : "this Steam account.") + " You can still play Sledders. This message comes back every time you start it until you remove the mod.";
+                return "I'm Xyxes, I made this mod, and I blocked " + (borrowed ? "the Steam account this copy of Sledders is shared from." : "this Steam account.") + " You can still play Sledders. You'll see this every time you start it until you remove the mod.";
             }
         }
 

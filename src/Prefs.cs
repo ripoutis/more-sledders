@@ -321,7 +321,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Prefs", "Could not write " + BackupFile + ", nothing was reset: " + e.Message);
+                Log.Warn("Prefs", "Couldn't write " + BackupFile + ", nothing was reset: " + e.Message);
                 return null;
             }
         }
@@ -378,7 +378,7 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                Log.Warn("Prefs", "Could not copy the old settings aside: " + e.Message);
+                Log.Warn("Prefs", "Couldn't copy the old settings aside: " + e.Message);
             }
         }
 
@@ -510,7 +510,7 @@ namespace MoreSledders
         {
             var pref = OpenChoice(key, def, options, label, hint);
             if (Array.IndexOf(options, pref.Value) >= 0) return pref;
-            Log.Warn(Name, pref.Label + " was set to \"" + pref.Value + "\", which is not one of the choices. Using " + def);
+            Log.Warn(Name, pref.Label + " was set to \"" + pref.Value + "\", which isn't one of the choices. Using " + def);
             pref.Value = def;
             return pref;
         }
@@ -560,11 +560,11 @@ namespace MoreSledders
             }
             catch (Exception e)
             {
-                if (e is IOException || e is UnauthorizedAccessException) Log.Warn(Name, "Could not save settings: " + e.Message);
-                else Log.Once(Name, "Could not save settings", e);
+                if (e is IOException || e is UnauthorizedAccessException) Log.Warn(Name, "Couldn't save settings: " + e.Message);
+                else Log.Once(Name, "Couldn't save settings", e);
                 if (toldNotSaved) return;
                 toldNotSaved = true;
-                Toasts.Show("Your settings can't be saved. The console has the reason.", Toasts.Kind.Error);
+                Toasts.Show("Your settings aren't saving. Check the console.", Toasts.Kind.Error);
             }
         }
 
@@ -604,7 +604,7 @@ namespace MoreSledders
             catch (Exception e)
             {
                 Unreadable();
-                Log.Warn(Name, "Could not read settings, using defaults. The file is kept as " + Path.GetFileName(path) + ".unreadable: " + e.Message);
+                Log.Warn(Name, "Couldn't read settings, using defaults. The file is kept as " + Path.GetFileName(path) + ".unreadable: " + e.Message);
             }
         }
     }

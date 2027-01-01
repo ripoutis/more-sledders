@@ -257,10 +257,10 @@ namespace MoreSledders
             p.Toggle(triggers);
             p.Slider(radius, " m");
             p.Slider(cap);
-            if (matTried && lineMat == null) p.Note("No line shader was found in this build, so boxes cannot be drawn.", true);
+            if (matTried && lineMat == null) p.Note("You can't see the boxes, this version of the game is missing the shader for it.", true);
 
             p.Section("Physics");
-            p.Note("Gravity for your sled is in Sled, under Rider. Game speed is in World.");
+            p.Note("Your sled's gravity is on Sled, under Rider. Game speed is on World.");
 
             p.Section("Console commands");
             p.Note("ent_text prints the object under the crosshair. ent_fire <name> <enable|disable|destroy> acts on the first object with that name. report_entities counts loaded components by type.");
@@ -289,7 +289,7 @@ namespace MoreSledders
             p.Stat("Children", t.childCount.ToString());
             var active = p.Toggle("Active", go.activeSelf, "Turns the whole object on or off");
             if (active != go.activeSelf) go.SetActive(active);
-            p.Note("Everything here only changes your game. Other riders still see the object as it was.");
+            p.Note("This only changes your game. Everyone else still sees it like it was.");
             if (t.parent != null && p.Button("Select parent", ButtonKind.Normal, t.parent.name)) picked = t.parent.gameObject;
             if (p.Button("Teleport next to it")) TeleportNear(t.position, go.name);
             var armed = ReferenceEquals(confirmDestroy, go) && Time.unscaledTime < confirmUntil;

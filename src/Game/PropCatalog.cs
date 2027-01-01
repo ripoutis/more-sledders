@@ -78,7 +78,7 @@ namespace MoreSledders
             {
                 prop.Loading = false;
                 if (done.Status == AsyncOperationStatus.Succeeded) prop.Model = done.Result;
-                else Log.Warn("Sandbox", "The game could not load " + prop.Name + ": " + (done.OperationException == null ? "no reason given" : done.OperationException.Message));
+                else Log.Warn("Sandbox", "The game couldn't load " + prop.Name + ": " + (done.OperationException == null ? "no reason given" : done.OperationException.Message));
                 var waiting = prop.Waiting;
                 prop.Waiting = null;
                 waiting(prop);

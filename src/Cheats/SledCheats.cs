@@ -114,19 +114,19 @@ namespace MoreSledders
         public override void OnLoad()
         {
             Active = this;
-            speed = Prefs.Slider("top_speed", 1f, 1f, 10f, "Top speed", "0.0", "Raises the drivetrain speed limit");
+            speed = Prefs.Slider("top_speed", 1f, 1f, 10f, "Top speed", "0.0", "How fast your sled can go before it tops out");
             power = Prefs.Slider("power", 1f, 1f, 10f, "Engine power", "0.0");
             weight = Prefs.Slider("weight", 1f, 0.1f, 3f, "Sled weight", "0.00");
             brakes = Prefs.Slider("brakes", 1f, 0.25f, 5f, "Brakes", "0.00");
             grip = Prefs.Slider("grip", 1f, 0.25f, 5f, "Grip", "0.00");
             steering = Prefs.Slider("steering", 1f, 0.5f, 3f, "Ski steering angle", "0.00");
-            air = Prefs.Slider("air", 1f, 0f, 6f, "Air control", "0.00", "How hard leaning rotates you in the air");
+            air = Prefs.Slider("air", 1f, 0f, 6f, "Air control", "0.00", "How fast you turn in the air when you lean");
             antiRoll = Prefs.Slider("anti_roll", 1f, 0.25f, 5f, "Roll stability", "0.00");
             spring = Prefs.Slider("spring", 1f, 0.25f, 4f, "Suspension spring", "0.00");
             damping = Prefs.Slider("damping", 1f, 0.25f, 4f, "Suspension damping", "0.00");
             track = Prefs.Slider("track", 1f, 0.25f, 4f, "Track stiffness", "0.00");
-            gravity = Prefs.Session(Prefs.Slider("gravity", 1f, 0f, 3f, "Gravity on your sled", "0.00", "At 0 the sled floats in place instead of drifting away"));
-            noBail = Prefs.Toggle("no_bail", false, "Never bail", "Crashes and deep water no longer throw you off. Turning it on puts you back on the sled");
+            gravity = Prefs.Session(Prefs.Slider("gravity", 1f, 0f, 3f, "Gravity on your sled", "0.00", "At 0 you just hang there"));
+            noBail = Prefs.Toggle("no_bail", false, "Never bail", "You stay on no matter what you hit, deep water too. If you're already off, this puts you back on");
             noBail.Changed += on =>
             {
                 if (on && Enabled) Rider.Remount();
@@ -136,7 +136,7 @@ namespace MoreSledders
             fly = Prefs.Session(Prefs.Toggle("fly", false, "Fly", "WASD or left stick, Space or R2 up, Ctrl or L2 down, Shift or L3 faster, mouse wheel for speed"));
             flySpeed = Prefs.Slider("fly_speed", 35f, 5f, 200f, "Fly speed", "0");
             flySpeed.Changed += v => flight.Cruise = v;
-            followCamera = Prefs.Toggle("fly_camera", true, "Fly where you look", "Off keeps forward level, so only Space, Ctrl, R2 and L2 change your height");
+            followCamera = Prefs.Toggle("fly_camera", true, "Fly where you look", "Turn it off and forward stays level. Then you only go up and down with Space, Ctrl, R2 and L2");
             noclip = Prefs.Toggle("fly_noclip", false, "Pass through things while flying");
             keepMomentum = Prefs.Toggle("fly_momentum", true, "Keep speed when you stop flying");
             boostStrength = Prefs.Slider("boost", 20f, 5f, 80f, "Boost strength", "0");
@@ -484,7 +484,7 @@ namespace MoreSledders
 
         public override void OnMenu(Page p)
         {
-            if (!Game.HasSled) p.Note("Get on a sled to use these. Settings stay saved and apply as soon as you ride.");
+            if (!Game.HasSled) p.Note("Get on a sled to use these. You can change the settings now, they kick in when you ride.");
 
             p.Section("Actions");
             var act = p.ButtonGrid(3, new[] { "Boost", "Hop", "Flip upright", "Full stop", "Refuel", "Last checkpoint", "Mark spot", "Back to mark" },
@@ -495,7 +495,7 @@ namespace MoreSledders
                 case 1: Hop(); break;
                 case 2: Upright(); break;
                 case 3: Stop(); break;
-                case 4: Toasts.Show(Refuel() ? "Tank full" : "No fuel on this sled"); break;
+                case 4: Toasts.Show(Refuel() ? "Tank full" : "You can't refuel this sled"); break;
                 case 5: if (!LastCheckpoint()) Toasts.Show("No checkpoint yet", Toasts.Kind.Error); break;
                 case 6:
                     if (Game.HasSled)
@@ -549,7 +549,7 @@ namespace MoreSledders
             p.Keybind(uprightKey);
             p.Keybind(stopKey);
             p.Keybind(flyKey);
-            p.Section("Controller buttons", "every button is already a game control, so pick one you can spare");
+            p.Section("Controller buttons", "the game uses every button, so pick one you don't need");
             p.PadBind(boostPad);
             p.PadBind(hopPad);
             p.PadBind(uprightPad);

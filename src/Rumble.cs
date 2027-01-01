@@ -37,7 +37,7 @@ namespace MoreSledders
                     }
                     catch (Exception e)
                     {
-                        Log.Warn("Rumble", "Could not patch " + type.Name + "." + m.Name + ": " + e.Message);
+                        Log.Warn("Rumble", "Couldn't patch " + type.Name + "." + m.Name + ": " + e.Message);
                     }
                 }
             }

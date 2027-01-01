@@ -40,25 +40,25 @@ namespace MoreSledders
 
         public override void OnLoad()
         {
-            GhostShow = Prefs.Toggle("ghost", true, "Show the ghost", "Your best run rides the route with you. Only you see it");
+            GhostShow = Prefs.Toggle("ghost", true, "Show the ghost", "Your best run rides next to you. Only you see it");
             GhostLook = Prefs.Choice("ghost_look", "See-through", new[] { "See-through", "Solid" }, "Ghost look", "See-through needs a material that allows it, anything else stays solid");
             GhostOpacity = Prefs.Slider("ghost_opacity", 0.4f, 0.1f, 0.9f, "Ghost opacity", "0.00");
             GateWidth = Prefs.Slider("gate_width", 16f, 4f, 60f, "Start line width", "0", "Cross it going forward to start a run");
             FinishRadius = Prefs.Slider("finish_radius", 12f, 3f, 50f, "Finish size", "0", "How close to the finish counts as finished");
             RaceTags = Prefs.Toggle("race_tags", true, "Start and finish tags", "Shows where the start or finish is and how far. Only you see them");
-            PhotoFreeze = Prefs.Toggle("photo_freeze", true, "Freeze time", "Stops your game while you frame the shot. Other riders keep moving on their screens");
+            PhotoFreeze = Prefs.Toggle("photo_freeze", true, "Freeze time", "Stops your game while you line up the shot. Everyone else keeps going");
             PhotoHideHud = Prefs.Toggle("photo_hide_hud", true, "Hide the game HUD");
             PhotoShotSize = Prefs.Choice("photo_shot_size", "Screen", new[] { "Screen", "2x" }, "Shot size", "2x saves at twice your screen resolution");
             PhotoExposure = Prefs.Slider("photo_exposure", 0f, -3f, 3f, "Exposure", "0.00");
             PhotoDof = Prefs.Toggle("photo_dof", false, "Depth of field");
-            PhotoAutofocus = Prefs.Toggle("photo_autofocus", true, "Focus on the centre", "Keeps whatever is in the middle of the frame sharp");
+            PhotoAutofocus = Prefs.Toggle("photo_autofocus", true, "Focus on the centre", "Whatever's in the middle stays sharp");
             PhotoFocus = Prefs.Slider("photo_focus", 10f, 0.5f, 300f, "Focus distance", "0.0", "Used when focus on the centre is off");
             PhotoAperture = Prefs.Slider("photo_aperture", 2.8f, 1f, 22f, "Aperture", "0.0", "Lower blurs more around the focus. Zooming in blurs more too");
             PhotoSpeed = Prefs.Slider("photo_speed", 8f, 1f, 60f, "Camera speed", "0");
             PhotoLook = Prefs.Slider("photo_look", 1f, 0.2f, 3f, "Look sensitivity", "0.00");
             Combos = Prefs.Toggle("combos", true, "Trick combos", "Popups on the right side. Only you see them");
             ComboWindow = Prefs.Slider("combo_window", 2f, 0.5f, 5f, "Combo ends after", "0.0", "How long you can stay on the ground before the combo is over");
-            NearMiss = Prefs.Toggle("near_miss", true, "Near misses count", "Passing close to trees, rocks or riders at speed");
+            NearMiss = Prefs.Toggle("near_miss", true, "Near misses count", "Going fast right past trees, rocks or riders");
             NearDistance = Prefs.Slider("near_miss_distance", 2.5f, 1f, 5f, "Near miss distance", "0.0", "Gap between your sled and the thing you pass");
             PhotoKey = Prefs.Keybind("key_photo", Key.F11, "Photo mode");
             RestartKey = Prefs.Keybind("key_restart", Key.Home, "Back to start");
@@ -74,7 +74,7 @@ namespace MoreSledders
             Game.SledChanged += OnSledChanged;
             GhostLook.Changed += v => ghost.DestroyModel();
 
-            ConCommands.Add("ghost_start", "ghost_start: puts a start line 2 m ahead of your sled, across the way you are going", a => { if (Ready()) ghost.SetStart(); });
+            ConCommands.Add("ghost_start", "ghost_start: puts a start line 2 m ahead of your sled, across the way you're going", a => { if (Ready()) ghost.SetStart(); });
             ConCommands.Add("ghost_finish", "ghost_finish [marker]: sets the finish where you are, or at your last map marker, and saves the route", a =>
             {
                 if (Ready()) ghost.SetFinish(a.Length > 0 && string.Equals(a[0], "marker", StringComparison.OrdinalIgnoreCase));
@@ -209,7 +209,7 @@ namespace MoreSledders
             var route = ghost.Route;
             p.Section("Ghost race", ghost.Status);
             if (route == null)
-                p.Note("Set a start, ride the line you want, then set the finish where it ends. That first ride becomes your ghost. Cross the start line again to race it. Only you see the ghost, the timer and the tags.");
+                p.Note("Set a start, ride your line, then set the finish where it ends. That first ride is your ghost. Cross the start again to race it. Only you see the ghost, the timer and the tags.");
             else if (ghost.Building)
                 p.Note(ghost.Running ? "Timing this ride. Set the finish where it should end and it becomes your first ghost." : "Start set. Ride through the start line, then set the finish where the route ends.");
             var act = p.ButtonGrid(3, new[] { "Set start here", "Set finish here", "Finish at map marker" }, new[] { Bind(StartKey, null), Bind(FinishKey, null), "your last marker" });
@@ -247,7 +247,7 @@ namespace MoreSledders
 
             var list = ghost.Routes();
             p.Section("Routes on this map", list.Count == 0 ? "none yet" : list.Count.ToString());
-            if (list.Count == 0) p.Note("Every route you finish setting up is saved here, one list per map.");
+            if (list.Count == 0) p.Note("Your routes end up here. Every map has its own list.");
             foreach (var r in list)
             {
                 if (renaming != null && string.Equals(renaming, r.File, StringComparison.OrdinalIgnoreCase))
@@ -329,7 +329,7 @@ namespace MoreSledders
                 }
                 catch (Exception e)
                 {
-                    Toasts.Show("Could not open the folder", Toasts.Kind.Error);
+                    Toasts.Show("You can't open the folder from here", Toasts.Kind.Error);
                     Log.Warn(e.Message);
                 }
             }
@@ -338,7 +338,7 @@ namespace MoreSledders
             combo.LoadBest(level);
             p.Section("Combos", combo.Best > 0 ? "best here " + RideHud.Points(combo.Best) : null);
             p.Toggle(Combos);
-            p.Note("Flips, rolls, spins, big air and near misses each add points and raise the multiplier. Spend longer on the ground than the time below and the combo is banked. Bail or land on your side and it's gone. Teleports and rewinds don't score. Your best is kept per map.");
+            p.Note("Flips, rolls, spins, big air and near misses give points and raise your multiplier. Stay on the ground longer than the time below and the combo is banked. Bail or land on your side and it's gone. Teleports and rewinds don't score. Your best is kept per map.");
             p.Slider(ComboWindow, " s");
             p.Toggle(NearMiss);
             p.Slider(NearDistance, " m");
@@ -361,7 +361,7 @@ namespace MoreSledders
             p.Keybind(RestartKey);
             p.Keybind(StartKey);
             p.Keybind(FinishKey);
-            p.Section("Controller buttons", "every button is already a game control, so pick one you can spare");
+            p.Section("Controller buttons", "the game uses every button, so pick one you don't need");
             p.PadBind(PhotoPad);
             p.PadBind(RestartPad);
         }

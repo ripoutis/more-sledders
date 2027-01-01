@@ -20,7 +20,7 @@ namespace MoreSledders
 {
     public static class Boot
     {
-        public const string Version = "2.3.0";
+        public const string Version = "2.3.1";
 
         public static string Root { get; private set; }
         public static string GameRoot { get; private set; }
@@ -143,7 +143,7 @@ namespace MoreSledders
 
         private static void NotMigrated(string name, Exception e)
         {
-            Notice = "Your " + name + " settings could not be copied: " + e.Message;
+            Notice = "Your " + name + " settings couldn't be copied: " + e.Message;
             Log.Error("Loader", Notice + "\n" + e);
         }
 
@@ -241,7 +241,7 @@ namespace MoreSledders
         {
             var reason = Explain(e);
             Log.Error("Loader", "Stopped while " + step + ". " + reason + "\n" + e);
-            var text = "More Sledders " + Version + " could not start.\r\n\r\nIt stopped while " + step + ".\r\n" + reason
+            var text = "More Sledders " + Version + " couldn't start.\r\n\r\nIt stopped while " + step + ".\r\n" + reason
                 + "\r\n\r\nTime: " + DateTime.Now + "\r\nStarted by: " + Loader + "\r\nGame: " + GameRoot + "\r\nMod: " + Root + "\r\nSystem: " + Environment.OSVersion
                 + "\r\n\r\n" + Log.Text() + "\r\n";
             Console.Error.WriteLine(text);
@@ -257,14 +257,14 @@ namespace MoreSledders
                 }
                 catch (IOException problem)
                 {
-                    Console.Error.WriteLine("Could not write to " + dir + ": " + problem.Message);
+                    Console.Error.WriteLine("Couldn't write to " + dir + ": " + problem.Message);
                 }
                 catch (UnauthorizedAccessException problem)
                 {
-                    Console.Error.WriteLine("Could not write to " + dir + ": " + problem.Message);
+                    Console.Error.WriteLine("Couldn't write to " + dir + ": " + problem.Message);
                 }
             }
-            Message.Show("More Sledders could not start, so Sledders runs without it.\n\n" + reason + (saved == null ? "" : "\n\nDetails are in " + saved));
+            Message.Show("More Sledders couldn't start, so you're playing without it.\n\n" + reason + (saved == null ? "" : "\n\nDetails are in " + saved));
         }
 
         private static string Explain(Exception e)
@@ -272,10 +272,10 @@ namespace MoreSledders
             while (e.InnerException != null) e = e.InnerException;
             var missing = e as FileNotFoundException;
             if (missing != null) return "A file is missing: " + (string.IsNullOrEmpty(missing.FileName) ? missing.Message : missing.FileName) + ". Installing More Sledders again puts it back.";
-            if (e is UnauthorizedAccessException) return "The system did not allow it to write to its folder. " + e.Message;
+            if (e is UnauthorizedAccessException) return "The mod isn't allowed to write to its own folder. " + e.Message;
             var damaged = e as BadImageFormatException;
             if (damaged != null && !string.IsNullOrEmpty(damaged.FileName)) return "A file is damaged: " + Path.GetFileName(damaged.FileName) + ". Installing More Sledders again puts it right.";
-            if (e is BadImageFormatException || e is TypeLoadException || e is MissingMemberException) return "A file does not fit this version of the game or is damaged. " + e.Message;
+            if (e is BadImageFormatException || e is TypeLoadException || e is MissingMemberException) return "A file doesn't fit this version of the game or is damaged. " + e.Message;
             return e.Message;
         }
 

@@ -88,7 +88,7 @@ namespace MoreSledders
             {
                 writer = null;
                 OpenError = e.Message;
-                lines.Add(new LogLine { Time = DateTime.Now, Level = LogLevel.Warning, Source = "Loader", Text = "The log file could not be written, so it stops here: " + e.Message, Order = ++order });
+                lines.Add(new LogLine { Time = DateTime.Now, Level = LogLevel.Warning, Source = "Loader", Text = "The log file couldn't be written, so it stops here: " + e.Message, Order = ++order });
             }
         }
 
@@ -102,7 +102,7 @@ namespace MoreSledders
             int count;
             repeats.TryGetValue(key, out count);
             repeats[key] = ++count;
-            if (count == RepeatLimit) text += "\n(this keeps repeating, so it is not written again)";
+            if (count == RepeatLimit) text += "\n(this keeps repeating, so it isn't written again)";
             return count > RepeatLimit;
         }
 

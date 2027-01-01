@@ -34,7 +34,7 @@ namespace MoreSledders
             var texture = new Texture2D(2, 2, TextureFormat.RGB24, false);
             if (texture.LoadImage(data, true)) return texture;
             UnityEngine.Object.Destroy(texture);
-            throw new InvalidDataException("Unity could not read the picture of " + theme);
+            throw new InvalidDataException("Unity couldn't read the picture of " + theme);
         }
     }
 }
