@@ -30,4 +30,4 @@ Start Sledders and press **Insert**. Run the same command again if you want it g
 
 The mod sends me your Steam ID, your mod version and when you play, so I know how many people use it. You can turn that off in Setup.
 
-Galaxy sky photo by [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), turned and faded at the horizon.
+Galaxy skybox by [ESO/S. Brunier](https://www.eso.org/public/images/eso0932a/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
