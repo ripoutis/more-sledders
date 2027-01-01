@@ -1,12 +1,12 @@
 # Issues
 
-32 things wrong with More Sledders, found by playing it on 31 December 2026.
+32 things that were wrong with my mod on 31 December 2026.
 
 Tested on Sledders (Steam build 27505697) under Proton on Linux, 1920x1080, with real key presses, on the map Hills in single player. The mod was still called Sleep 2.0.0 that day, so the screenshots show the old name.
 
 ## Where they stand
 
-Changed on 31 December 2026 and tried on Hills, single player, keyboard and mouse, Proton, 1920x1080. "Tried" means the steps below were done again and the problem did not come back. None of them count as fixed until Xyxes has played it. The descriptions further down are from before the changes.
+Changed on 31 December 2026 and tried on Hills, single player, keyboard and mouse, Proton, 1920x1080. "Tried" means the steps below were done again and the problem did not come back. I don't call any of them fixed until I've played it myself. The descriptions further down are from before the changes.
 
 | Number | State |
 | --- | --- |

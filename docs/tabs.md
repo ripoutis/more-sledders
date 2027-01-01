@@ -104,12 +104,12 @@
 
 Mods you add with pages of their own get a Mods tab.
 
-What moves what:
+What other people see:
 
-- Sled, Tricks and Travel only move your own sled. Other riders see your sled move, nobody else is ever moved.
-- Changes on Online affect everyone in the session, but only where the game allows it. Rules and kicks need you to be the admin, max riders and password need you to host. Muting and the log are just for you.
-- World time and weather are yours in single player. In someone else's session the host sends theirs.
-- Spawned props, avalanches, tags, paint, the ghost, outlines and collider boxes only exist on your screen.
+- Sled, Tricks and Travel only move your own sled. Everyone sees your sled move, but you can't move anyone else.
+- Online changes things for everyone. You have to be admin for the rules and kicking, and you have to host for max riders and the password. Muting and the log are just for you.
+- You pick the time and weather when you play alone. In someone else's session you get theirs.
+- Spawned props, avalanches, tags, paint, the ghost, outlines and collider boxes are only on your screen.
 - Game speed and slow motion only change your game. They stack.
 
-Known problems are on the [fix list](fix-list.md).
+What I know is broken is on the [fix list](fix-list.md).

@@ -1,6 +1,6 @@
 # Building
 
-You need Linux, Wine with wine-mono 11.3.0, and Sledders installed. The build uses the C# compiler that comes with wine-mono, so there is no .NET SDK to install. It also reads the game's own DLLs, which is why it cannot be built without the game.
+You need Linux, Wine with wine-mono 11.3.0, and Sledders installed. I use the C# compiler that comes with wine-mono, so you don't need the .NET SDK. You do need the game, because the build reads its DLLs.
 
 ```
 ./build.sh
@@ -62,7 +62,7 @@ To try the updater without a release, start the game with `MORESLEDDERS_UPDATES`
 
 ## After a game update
 
-The game's code is scrambled with Beebyte, so the names it uses only fit one version of it, Steam build 27505697 right now. They are checked at startup against the list in `src/Game/GameNames.cs`. What is missing goes in the log as `Game version` and shows in Setup under "Off in this version of Sledders".
+The game's code is scrambled with Beebyte, so the names I use only fit one version of it, Steam build 27505697 right now. The mod checks them at startup against the list in `src/Game/GameNames.cs`. Whatever's missing goes in the log as `Game version` and shows in Setup under "Off in this version of Sledders".
 
 ## Files it makes in the game folder
 
