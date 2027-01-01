@@ -1,6 +1,6 @@
 # Installing
 
-The commands are in the [README](../README.md#install). This is the rest.
+The commands are in the [README](../README.md#installations). This is the rest.
 
 ## Update or remove
 
@@ -20,7 +20,7 @@ On Windows, open `doorstop_config.ini` in the game folder and change `enabled = 
 
 If you have MelonLoader, the same command installs More Sledders as a MelonLoader mod. Tested with MelonLoader 0.7.5 under Proton. You don't get the two app menu entries then.
 
-It doesn't work with BepInEx. If the command finds BepInEx or a loader I don't know, it stops and doesn't change anything.
+It doesn't work with BepInEx. If the command finds BepInEx or a loader it doesn't know, it stops and doesn't change anything.
 
 ## By hand
 
@@ -33,7 +33,7 @@ To find the game folder, right click Sledders in Steam > Manage > Browse local f
 | What you see | What to check |
 | --- | --- |
 | A message that More Sledders could not start | Read it, it says what went wrong and where `startup-error.txt` is. Send me that file if you're stuck |
-| It can't find Sledders | The game isn't in a Steam library on this computer. Set `SLEDDERS_DIR` to the folder with `Sledders.exe` and run the command again |
+| "Sledders isn't in your Steam libraries" | The game isn't in a Steam library on this computer. Set `SLEDDERS_DIR` to the folder with `Sledders.exe` and run the command again |
 | Nothing happens on Insert and there is no `MoreSledders/Logs` folder | The mod never started. Run the install command again. If `winhttp.dll` keeps disappearing from the game folder, your antivirus is eating it |
 | There is a `latest.log` in `MoreSledders/Logs` but no menu | Search it for `Error`, or [send it to me](https://github.com/ripoutis/more-sledders/issues/new/choose) |
 | Some things stopped working after a game update | Setup > Off in this version of Sledders shows what broke. I made this for Steam build 27505697 |

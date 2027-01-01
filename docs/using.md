@@ -64,7 +64,7 @@ Fly, Beyblade, the planet, your sled's gravity and the hidden HUD don't get save
 
 On the pad only the menu (touchpad, L3 + R3) and the map teleport (R3 while the map is open) are bound. The game already uses every other button. If there's one you don't need, you can give it to the mod in Setup > Keys and buttons. Setup > Game controls lists what the game uses and which keys are free.
 
-Delete and Backspace don't do anything until you've spawned something. None of my keys do anything while the menu, the wheel, the console or photo mode is open.
+Delete and Backspace don't do anything until you've spawned something. None of the mod's keys do anything while the menu, the wheel, the console or photo mode is open.
 
 Fly: WASD or left stick, Space or R2 up, Ctrl or L2 down, Shift or L3 faster, scroll for speed.
 

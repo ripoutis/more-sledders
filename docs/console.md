@@ -4,7 +4,7 @@ F10 opens it, or use the Console tab in the menu.
 
 I made it work like the Source console. Every setting in every tab is a cvar named `<tab>_<setting>`, for example `sled_top_speed`, `world_speed` or `chaos_planet`. Type the name to see its value and default, add a value to set it. Tab completes, Up and Down walk the history, Page Up and Page Down scroll, Esc closes. Lines split on `;`, and `//` starts a comment.
 
-It only shows what my mod says. Type `console_game_log 1`, or press R or Square in the Console tab, to see the game's own messages too.
+It only shows what the mod says. Type `console_game_log 1`, or press R or Square in the Console tab, to see the game's own messages too.
 
 Console:
 - `help [name]`, `find <text>`, `cvarlist [filter]`, `differences`, `echo <text>`, `clear`
