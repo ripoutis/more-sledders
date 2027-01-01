@@ -1,6 +1,6 @@
 # More Sledders
 
-Wsp, so I decided to make a Sledders mod because I felt all the other mods were pretty boring smh.
+Wsp, so I decided to make a Sledders mod because I felt all the other mods were pretty boring.
 
 If you want to install the mod, go to [Installations](#installations) and just put the command into either admin PowerShell or Terminal for Windows, and Console for Linux. It's only tested on Arch / CachyOS, so shit might break if you fuck around with it.
 
